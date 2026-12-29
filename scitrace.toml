@@ -45,10 +45,19 @@ geometric_min_ncc = 0.70           # warped-overlap correlation required for a g
 geometric_min_ncc_plot = 0.85      # stricter for plots and drawings (shared axes, labels)
 
 [citations]
-metadata_match_threshold = 0.85
+enabled = true
+env_file = ".env.scitrace"        # CROSSREF_MAILTO, OPENALEX_API_KEY; NCBI_* may also live in .env
+cache_dir = "audit/cache"         # every API response is cached here, keyed without credentials
+offline = false                   # true: cache only, misses are unassessable
+routes = ["crossref", "openalex", "pubmed", "europepmc"]
+timeout_s = 30
+max_workers = 6
+metadata_match_threshold = 0.85   # candidate score needed to call a reference resolved
+plausible_threshold = 0.60        # below this on every route the reference is not found (C5)
+year_tolerance = 1                # online-first versus print year is not a mismatch
 crossref_rps = 10
 openalex_rps = 10
-ncbi_rps = 3
+ncbi_rps = 3                      # 8 when NCBI_API_KEY is set
 europepmc_rps = 10
 abstract_only_max_code = "C2"
 

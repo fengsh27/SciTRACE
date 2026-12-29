@@ -1,4 +1,4 @@
-"""Run the deterministic DATA engines on an ingested audit directory and emit findings.
+"""Run the deterministic engines (DATA, RNG, IMG, CIT) on an ingested audit directory.
 
 Template findings only: prose here is fixed text filled with engine numbers. The interpreter
 (M5) rewrites description and alternatives but may not change any number.
@@ -59,7 +59,10 @@ def _source_files(manifest: Manifest, audit: Path) -> dict[str, Path]:
     return files
 
 
-def run_data_audit(audit_dir: Path | str, settings: Settings) -> AuditSummary:
+def run_data_audit(
+    audit_dir: Path | str, settings: Settings, citation_routes: list | None = None
+) -> AuditSummary:
+    """citation_routes: scholarly routes to use instead of the HTTP ones (benchmark, tests)."""
     audit = Path(audit_dir)
     manifest = Manifest.model_validate_json((audit / "manifest.json").read_text())
     files = _source_files(manifest, audit)
@@ -188,6 +191,17 @@ def run_data_audit(audit_dir: Path | str, settings: Settings) -> AuditSummary:
             results.append(img_result)
     except Exception as exc:  # noqa: BLE001 - the IMG stage must not take the DATA findings down
         notes.append(f"image stage failed: {type(exc).__name__}: {exc}")
+
+    if settings.citations.enabled:
+        try:
+            from scitrace.engines.citation_runner import run_citation_audit
+
+            cit_findings, cit_result, _ = run_citation_audit(audit, settings, citation_routes)
+            findings.extend(cit_findings)
+            if cit_result is not None:
+                results.append(cit_result)
+        except Exception as exc:  # noqa: BLE001 - network stage must not take the rest down
+            notes.append(f"citation stage failed: {type(exc).__name__}: {exc}")
 
     for stale_result in (audit / "engine_results").glob("*.json"):
         stale_result.unlink()  # results from earlier runs would otherwise accumulate

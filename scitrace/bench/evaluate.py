@@ -9,6 +9,7 @@ from pathlib import Path
 
 from scitrace.bench.generate import random_spec, write_bundle
 from scitrace.bench.inject import ANOMALY_TYPES, EXPECTED_DETECTOR, inject
+from scitrace.bench.references import registry_routes
 from scitrace.config import Settings
 from scitrace.engines.runner import run_data_audit
 from scitrace.ingest.manifest import register_bundle
@@ -29,6 +30,10 @@ def finding_hits(f: Finding, gt: dict) -> bool:
         return False
     for loc in f.locations:
         for g in gt["locations"]:
+            if "ref_index" in g:
+                if loc.ref_index == g["ref_index"]:
+                    return True
+                continue
             if "bbox" in g:
                 if loc.file == g["file"] and loc.bbox and _boxes_overlap(loc.bbox, g["bbox"]):
                     return True
@@ -141,6 +146,7 @@ def run_benchmark(
     work.mkdir(parents=True)
     types = types or ANOMALY_TYPES
     result = BenchResult()
+    routes = registry_routes()  # the citation stage answers from the fixed registry, not the web
     for i in range(n_bundles):
         for injected in (False, True):
             tag = f"{'inj' if injected else 'clean'}_{i:02d}"
@@ -148,7 +154,7 @@ def run_benchmark(
             gt = [a.__dict__ for a in inject(bundle, types, seed=seed + i)] if injected else []
             audit = work / "audits" / tag
             register_bundle(bundle, audit, copy_originals=False)
-            summary = run_data_audit(audit, settings)
+            summary = run_data_audit(audit, settings, citation_routes=routes)
             if injected:
                 result.injected_bundles += 1
                 score_bundle(summary.findings, gt, result, tag)

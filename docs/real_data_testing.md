@@ -208,3 +208,31 @@ them below the minimum size (replaced by a grid XY-cut); white fill around rotat
 counted against dark image content in the correlation (now excluded); luminance greyscale
 nearly erased blue (DAPI-like) channels, destroying keypoints and correlation (matching now
 uses the brightest channel).
+
+### Run 5, 2026-12-29, M4a citation identity on the three papers
+
+Every entry of each reference list was resolved against Crossref, OpenAlex, PubMed and Europe
+PMC (`scitrace cite audit/<PMCID>`; no API keys were set). Cold runs took 108, 139 and 184 s;
+from the response cache under `audit/cache/` each paper takes under 30 s.
+
+| Paper | Source | References | Resolved | On 2+ services | CIT findings | What they are |
+|---|---|---|---|---|---|---|
+| PMC11615295 | JATS | 66 | 66 | 66 | 2 | ref 19 cites a **retracted** article (Iwaoka & Kataoka, J. Biol. Chem. 2018; flagged by OpenAlex, PubMed, Europe PMC and the Crossref update index); ref 33 gives volume 22 where PNAS 117 is indexed (title also misspells "browning") |
+| PMC11686150 | JATS | 76 | 76 | 76 | 5 | correction notices on refs 41, 48, 50, 66, 68 (review, minor) |
+| PMC11526104 | PDF | 84 | 84 | 83 | 4 | correction notices on refs 11, 37, 53, 55 (review, minor) |
+
+Plus one consistent summary finding per paper. No reference was reported as not found or as a
+DOI mismatch, so on this set the detector's precision for C5 cannot be measured; the synthetic
+benchmark (fabricated entries, wrong DOIs) covers that case at 1.00.
+
+First-pass problems fixed on these papers: two references were reported as not found because
+the parser had mis-split them (hyphenated initials "Jin, J.-O." broke the author pattern; a
+single-author entry "Ong, S. E. The expanding field of SILAC" had no "&" or "et al." to anchor
+on), and one fragment "Ong, S" then matched an unrelated OpenAlex record at 0.85 through the
+containment rule; "Liberman, M. C. Auditory‐nerve response" lost its Unicode hyphen in ASCII
+folding and scored 0.68 on the title. Phrase title searches on OpenAlex, PubMed and Europe PMC
+returned nothing for an indexed Frontiers paper; AND-ed title words find it. A transient
+Crossref 5xx left one reference unresolved once; failed routes are now retried and a "not found"
+with an unreachable service is a review, not a discrepancy. The resolver also accepts a candidate
+whose title is contained in the raw reference string, so a parser failure on its own no longer
+produces a false "not found". The PDF-parsed paper resolved as completely as the JATS ones.

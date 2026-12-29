@@ -15,12 +15,19 @@ cp .env.example .env.claude  # then fill in the LLM gateway values
 uv run scitrace --help
 ```
 
+Citation checks query Crossref, OpenAlex, PubMed and Europe PMC. They work without any key;
+optional values in a git-ignored `.env.scitrace` (see `.env.example`) move Crossref to its polite
+pool (`CROSSREF_MAILTO`), add an OpenAlex key, and raise the NCBI rate limit (`NCBI_API_KEY`,
+also read from `.env`). Every response is cached under `audit/cache/` with credentials stripped,
+so a re-run of the same manuscript is free and `--offline` replays it without network.
+
 ## Usage
 
 ```bash
 uv run scitrace ingest path/to/bundle --out audit/bundle_name   # manifest, checksums, read-only copy
 uv run scitrace parse audit/bundle_name --show                   # manuscript -> parsed/document.json
-uv run scitrace audit audit/bundle_name --no-llm                 # DATA engines -> findings.tsv / .json
+uv run scitrace audit audit/bundle_name --no-llm                 # DATA, RNG, IMG, CIT engines -> findings.tsv / .json
+uv run scitrace cite audit/bundle_name                           # reference identity only, as a table
 uv run scitrace verify audit/bundle_name                         # re-check the read-only originals
 uv run scitrace bench --n 10                                     # synthetic benchmark, scores per detector
 uv run scitrace llm-probe                                        # which protocol the gateway serves
@@ -37,8 +44,11 @@ records, formula graph and stale cached values, undeclared derived columns (M1);
 screens, exact-target means and SDs, standardized-sequence reuse, and seed recovery for R,
 Python and NumPy generators with F0 to F4 codes (M2); image panel duplication across and within
 figures: identical, resized, flipped or rotated, cropped or shifted copies, and copy-move patches,
-each with a side-by-side overlay under `image_comparisons/` (M3). Manuscripts are parsed from
-PDF, JATS XML or DOCX (S2).
+each with a side-by-side overlay under `image_comparisons/` (M3); reference identity: every
+entry of the reference list resolved on up to four bibliographic services, with findings for
+references nobody indexes (C5), DOIs that point elsewhere, wrong years, first authors, volumes or
+pages, and retraction, correction and expression-of-concern notices (M4a). Manuscripts are parsed
+from PDF, JATS XML or DOCX (S2).
 
 A bundle is one directory per manuscript: `manuscript.pdf` and/or `manuscript.xml` (JATS) or
 `manuscript.docx`, optional `supplementary/`, `source_data/`, and an optional `bundle.yaml`

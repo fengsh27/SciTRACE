@@ -30,6 +30,11 @@ ANOMALY_TYPES = [
     "dup_panel_rotated",
     "dup_panel_partial",
     "copy_move_patch",
+    "ref_wrong_year",
+    "ref_swapped_authors",
+    "ref_wrong_doi",
+    "ref_fabricated",
+    "ref_retracted",
 ]
 
 # Which deterministic detector is expected to catch each anomaly type.
@@ -50,6 +55,18 @@ EXPECTED_DETECTOR = {
     "dup_panel_rotated": ("image_exact", "image_perceptual", "image_geometric"),
     "dup_panel_partial": ("image_exact", "image_perceptual", "image_geometric"),
     "copy_move_patch": ("image_copy_move",),
+    "ref_wrong_year": ("reference_mismatch",),
+    "ref_swapped_authors": ("reference_mismatch",),
+    "ref_wrong_doi": ("doi_mismatch",),
+    "ref_fabricated": ("reference_not_found",),
+    "ref_retracted": ("retraction_status",),
+}
+REF_TYPES = {
+    "ref_wrong_year",
+    "ref_swapped_authors",
+    "ref_wrong_doi",
+    "ref_fabricated",
+    "ref_retracted",
 }
 IMAGE_TYPES = {
     "dup_panel_exact",
@@ -92,7 +109,10 @@ def inject(bundle_dir: Path | str, types: list[str], seed: int = 0) -> list[Anom
     stale_jobs: list[tuple[Path, str, int, dict[int, float]]] = []
     touched: set[tuple[str, str]] = set()
     used_panels: set[tuple[str, int]] = set()
+    ref_types = [t for t in types if t in REF_TYPES]
     for t in types:
+        if t in REF_TYPES:
+            continue
         if t in IMAGE_TYPES:
             a = _inject_image(t, bundle, rng, used_panels)
             if a:
@@ -104,6 +124,8 @@ def inject(bundle_dir: Path | str, types: list[str], seed: int = 0) -> list[Anom
             touched.update((loc["file"], loc["sheet"]) for loc in a.locations)
     for path, sheet, col, overrides in stale_jobs:
         _patch_cached_values(path, sheet, col, overrides)
+    if ref_types:
+        anomalies.extend(_inject_references(ref_types, bundle, rng))
     (bundle / "ground_truth.json").write_text(json.dumps([asdict(a) for a in anomalies], indent=2))
     return anomalies
 
@@ -559,3 +581,63 @@ def _inject_image(t: str, bundle: Path, rng, used: set[tuple[str, int]]) -> Anom
         ],
         params,
     )
+
+
+def _inject_references(types: list[str], bundle: Path, rng) -> list[Anomaly]:
+    """Mutate distinct entries of the reference list and rewrite the manuscript PDF."""
+    from scitrace.bench.references import (
+        fabricated_reference,
+        retracted_reference,
+        unused_doi,
+        write_manuscript,
+    )
+
+    spec_path = bundle / "bundle_spec.json"
+    if not spec_path.exists():
+        return []
+    spec = json.loads(spec_path.read_text())
+    refs = spec.get("references", [])
+    if not refs:
+        return []
+    order = [int(i) for i in rng.permutation(len(refs))]
+    used = {r["doi"] for r in refs if r.get("doi")}
+    anomalies: list[Anomaly] = []
+    for t in types:
+        if not order:
+            break
+        i = order.pop()
+        entry = dict(refs[i])
+        params: dict[str, object] = {}
+        if t == "ref_wrong_year":
+            delta = int(rng.choice([2, 3, 4])) * int(rng.choice([-1, 1]))
+            params = {"year_true": entry["year"], "year_written": entry["year"] + delta}
+            entry["year"] = entry["year"] + delta
+        elif t == "ref_swapped_authors":
+            if len(entry["authors"]) < 2:
+                order.insert(0, i)
+                continue
+            authors = list(entry["authors"])
+            j = len(authors) - 1
+            authors[0], authors[j] = authors[j], authors[0]
+            entry["authors"] = authors
+            params = {"first_author_true": refs[i]["authors"][0]["family"]}
+        elif t == "ref_wrong_doi":
+            wrong = unused_doi(rng, used)
+            used.add(wrong)
+            params = {"doi_true": entry["doi"], "doi_written": wrong}
+            entry["doi"], entry["with_doi"] = wrong, True
+        elif t == "ref_fabricated":
+            entry = fabricated_reference(rng)
+        elif t == "ref_retracted":
+            entry = retracted_reference(rng)
+            params = {"doi": entry["doi"]}
+        refs[i] = entry
+        anomalies.append(
+            Anomaly(
+                type=t, locations=[{"file": "manuscript.pdf", "ref_index": i + 1}], params=params
+            )
+        )
+    spec["references"] = refs
+    spec_path.write_text(json.dumps(spec, indent=2))
+    write_manuscript(bundle / "manuscript.pdf", spec.get("captions", []), refs)
+    return anomalies

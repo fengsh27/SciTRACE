@@ -64,7 +64,16 @@ class ImagesConfig(BaseModel):
 
 
 class CitationsConfig(BaseModel):
-    metadata_match_threshold: float = 0.85
+    enabled: bool = True
+    env_file: str = ".env.scitrace"
+    cache_dir: str = "audit/cache"  # HTTP responses, keyed without credentials; shared by bundles
+    offline: bool = False  # answer from the cache only; misses are unassessable
+    routes: list[str] = ["crossref", "openalex", "pubmed", "europepmc"]
+    timeout_s: float = 30
+    max_workers: int = 6
+    metadata_match_threshold: float = 0.85  # resolved
+    plausible_threshold: float = 0.60  # below this on every route: not found (C5)
+    year_tolerance: int = 1  # online-first versus print year
     crossref_rps: float = 10
     openalex_rps: float = 10
     ncbi_rps: float = 3

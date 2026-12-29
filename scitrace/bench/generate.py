@@ -79,41 +79,21 @@ def write_bundle(spec: BundleSpec, out_dir: Path | str) -> Path:
                 f"Source data in {fname}, sheet {sh.name}."
             )
         wb.save(bundle / "source_data" / fname)
-    _write_manuscript(bundle / "manuscript.pdf", captions)
     from scitrace.bench.figures import write_figures
+    from scitrace.bench.references import pick_references, write_manuscript
 
+    references = pick_references(np.random.default_rng(spec.seed + 7))
+    write_manuscript(bundle / "manuscript.pdf", captions, references)
     write_figures(bundle, spec.seed)
     (bundle / "bundle_spec.json").write_text(
         json.dumps(
             {
                 "seed": spec.seed,
                 "workbooks": {k: [s.__dict__ for s in v] for k, v in spec.workbooks.items()},
+                "captions": captions,
+                "references": references,
             },
             indent=2,
         )
     )
     return bundle
-
-
-def _write_manuscript(path: Path, captions: list[str]) -> None:
-    import pymupdf
-
-    doc = pymupdf.open()
-    page = doc.new_page()
-    y = 72
-    page.insert_text((72, y), "Synthetic manuscript for SciTRACE benchmark", fontsize=14)
-    y += 30
-    page.insert_text(
-        (72, y),
-        "Methods. Each group was measured independently; no derived variables are reported.",
-        fontsize=9,
-    )
-    y += 30
-    for cap in captions:
-        if y > 760:
-            page = doc.new_page()
-            y = 72
-        page.insert_text((72, y), cap, fontsize=9)
-        y += 16
-    doc.save(path)
-    doc.close()

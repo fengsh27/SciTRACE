@@ -18,7 +18,7 @@ htmlcov/
 # outputs
 audit/
 audit_*/
-benchmarks/results/*.json
+benchmarks/results/
 tests/fixtures/generated/
 
 # macOS

@@ -143,8 +143,12 @@ def parse_reference_string(raw: str) -> ParsedRef | None:
     year = first(YEAR_RE, raw)
     doi = first(DOI_RE, raw)
     m = re.match(
-        r"^(?P<authors>.+?(?: et al\.|(?: &| and) [A-Z][^.]*?\.(?: ?[A-Z]\.)*))"
-        r"\s+(?P<rest>[A-Z].*)$",
+        r"^(?P<authors>.+?(?: et al\.|(?: &| and) [A-Z][^.]*?\.(?:[ -]?[A-Z]\.)*))"
+        r"\s+(?P<rest>[A-Za-z0-9\u00C0-\u024F].*)$",  # titles may start in lower case (limma)
+        raw,
+    ) or re.match(  # a single author: 'Ong, S. E. The expanding field of SILAC. ...'
+        r"^(?P<authors>[A-Z\u00C0-\u024F][^,.]{1,40}, (?:[A-Z]\.[ -]?)+)"
+        r"\s*(?P<rest>[A-Za-z0-9\u00C0-\u024F].*)$",
         raw,
     )
     authors: list[str] = []
@@ -184,23 +188,46 @@ def parse_reference_string(raw: str) -> ParsedRef | None:
 
 
 def split_numbered_references(text: str) -> list[Reference]:
-    """Split a flat numbered reference list; numbers must increase by one to count."""
+    """Split a flat numbered reference list; numbers must increase by one to count.
+
+    A number inside an entry ('Bowtie 2. Nat Methods') is preceded by a bare word; a real entry
+    start follows the end of the previous entry: a period, bracket, or a URL/DOI token. Such a
+    'strong' start is preferred whenever one exists for the expected number.
+    """
     if not text:
         return []
     flat = re.sub(r"\s+", " ", text)
+    matches = list(
+        re.finditer(r"(?:(?<=^)|(?<=[\s.)\]]))(\d{1,3})\.\s+(?=[A-Za-z\u00C0-\u024F\"'(])", flat)
+    )
+
+    def strong(m: re.Match) -> bool:
+        before = flat[: m.start()].rstrip()
+        if not before:
+            return True
+        if before[-1] in ".)]":
+            return True
+        last_token = before.split(" ")[-1]
+        return "/" in last_token or last_token.lower().startswith("doi")
+
     positions: list[tuple[int, int]] = []
     expected = 1
-    for m in re.finditer(
-        r"(?:(?<=^)|(?<=[\s.)\]]))(\d{1,3})\.\s+(?=[A-Za-z\u00C0-\u024F\"'(])", flat
-    ):
-        n = int(m.group(1))
-        if n == expected:
-            positions.append((expected, m.start()))
-            expected += 1
-        elif n == expected + 1 and positions:
-            # one entry was not recognized (odd first character); do not lose the rest
-            positions.append((n, m.start()))
-            expected = n + 1
+    k = 0
+    while k < len(matches):
+        wanted = [n for n in (expected, expected + 1 if positions else -1) if n > 0]
+        chosen = None
+        for n in wanted:
+            cands = [m for m in matches[k:] if int(m.group(1)) == n]
+            if not cands:
+                continue
+            strong_c = [m for m in cands if strong(m)]
+            chosen = strong_c[0] if strong_c else cands[0]
+            break
+        if chosen is None:
+            break
+        positions.append((int(chosen.group(1)), chosen.start()))
+        expected = int(chosen.group(1)) + 1
+        k = next(i for i, m in enumerate(matches) if m.start() == chosen.start()) + 1
     refs: list[Reference] = []
     for i, (n, start) in enumerate(positions):
         end = positions[i + 1][1] if i + 1 < len(positions) else len(flat)

@@ -128,11 +128,21 @@ def audit(
     audit_dir: Annotated[Path, typer.Argument(help="Audit directory written by ingest")],
     config: ConfigOpt = None,
     no_llm: Annotated[bool, typer.Option("--no-llm", help="Engines only, no LLM stages")] = False,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Citations from the response cache only")
+    ] = False,
+    skip_citations: Annotated[
+        bool, typer.Option("--skip-citations", help="Do not query bibliographic services")
+    ] = False,
 ) -> None:
     """Run the deterministic engines and write findings. LLM stages arrive at M5."""
     from scitrace.engines.runner import run_data_audit
 
     settings = load_settings(config)
+    if offline:
+        settings.citations.offline = True
+    if skip_citations:
+        settings.citations.enabled = False
     if not (audit_dir / "manifest.json").exists():
         err.print(f"[red]{audit_dir} has no manifest.json; run `scitrace ingest` first[/red]")
         raise typer.Exit(code=1)
@@ -154,6 +164,55 @@ def audit(
     for note in summary.notes:
         console.print(f"[yellow]note:[/yellow] {note}")
     console.print(f"findings written to {audit_dir / 'findings.tsv'}")
+
+
+@app.command()
+def cite(
+    audit_dir: Annotated[Path, typer.Argument(help="Audit directory written by ingest")],
+    config: ConfigOpt = None,
+    offline: Annotated[bool, typer.Option("--offline", help="Response cache only")] = False,
+    show_all: Annotated[bool, typer.Option("--all", help="List resolved references too")] = False,
+) -> None:
+    """Resolve the reference list against Crossref, OpenAlex, PubMed and Europe PMC (M4a)."""
+    from scitrace.engines.citation_runner import run_citation_audit
+    from scitrace.report.findings_io import write_findings
+
+    settings = load_settings(config)
+    if offline:
+        settings.citations.offline = True
+    if not (audit_dir / "manifest.json").exists():
+        err.print(f"[red]{audit_dir} has no manifest.json; run `scitrace ingest` first[/red]")
+        raise typer.Exit(code=1)
+    findings, result, out = run_citation_audit(audit_dir, settings)
+    if out is None:
+        for f in findings:
+            console.print(f"[yellow]{f.title}:[/yellow] {f.description}")
+        raise typer.Exit(code=0)
+    table = Table(title=f"References ({out.n_references}) {out.counts}")
+    for col in ("ref", "status", "score", "routes", "work"):
+        table.add_column(col)
+    for r in out.resolutions:
+        if r.status == "resolved" and not r.retracted and not show_all:
+            continue
+        work = r.work or {}
+        label = (
+            f"{(work.get('authors') or [''])[0]} {work.get('year') or ''} {work.get('doi') or ''}"
+        )
+        flag = " [red]RETRACTED[/red]" if r.retracted else ""
+        table.add_row(
+            str(r.index),
+            r.status + flag,
+            f"{r.score:.2f}" if r.score is not None else "",
+            ",".join(r.routes_agreeing),
+            label.strip()[:70],
+        )
+    console.print(table)
+    write_findings(findings, audit_dir / "citations_only")
+    console.print(
+        f"{len(findings)} findings; details in {audit_dir / 'parsed' / 'references_resolved.json'}"
+        f" and {audit_dir / 'citations_only' / 'findings.tsv'}"
+        f" (runtime {result.runtime_s}s)"
+    )
 
 
 @app.command()

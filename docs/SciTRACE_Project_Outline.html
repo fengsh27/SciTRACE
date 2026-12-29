@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Scientific Integrity and Reproducibility Agent — Project Outline</title>
+<style>
+* {box-sizing:border-box} body {font-family:Arial,Helvetica,sans-serif;color:#202020;background:#fff;font-size:15px;line-height:1.55;margin:0} main {max-width:920px;margin:48px auto;padding:0 36px 40px} h1 {font-size:27px;line-height:1.25;margin:0 0 28px} h2 {font-size:20px;margin:28px 0 12px;border-bottom:1px solid #aaa;padding-bottom:5px} h3 {font-size:16px;margin:19px 0 5px} p {margin:0 0 10px} ul,ol {padding-left:24px;margin:7px 0 12px} li {margin:5px 0} table {width:100%;border-collapse:collapse;font-size:14px;margin:12px 0 16px} th,td {border:1px solid #b8b8b8;padding:9px 10px;text-align:left;vertical-align:top} th {background:#f1f1f1;font-weight:bold} .small {font-size:13px;color:#555} .table-wrap {overflow-x:auto} @media(max-width:650px){main{margin:24px auto;padding:0 18px 24px}h1{font-size:23px}} @media print{main{margin:0;padding:0;max-width:none}body{font-size:11pt}h2,h3{break-after:avoid}tr{break-inside:avoid}thead{display:table-header-group}}
+</style>
+</head>
+<body><main>
+<h1>Scientific Integrity and Reproducibility Agent</h1>
+<h2>1. Required inputs</h2>
+<ul>
+<li><strong>Manuscript:</strong> full text or PDF, including figures, methods and references. Include supplementary figures when available.</li>
+<li><strong>Source data and supplementary data:</strong> at least one Excel (.xlsx, .xls) or CSV (.csv) file.</li>
+<li><strong>Code and data:</strong> a GitHub link or code ZIP, a README or tutorial, and at least one dataset that can be used to run the code.</li>
+</ul>
+<h2>2. Audit tasks</h2>
+<h3>2.1. Computational reproducibility</h3>
+<p>Run the authors' code with the provided data and compare the results with those reported in the paper. Determine whether the results are identical, slightly different or substantially different. Compare individual values, means, error bars and statistical significance. For stochastic methods, repeat the analysis using multiple random seeds. Record any changes to the original code or computing environment and any experiments that could not be reproduced.</p>
+<h3>2.2. Figure reconstruction</h3>
+<p>Reconstruct the published figures using the corresponding source data. Check whether the plotted values, error bars, sample sizes and reported statistical results agree with the figures in the paper.</p>
+<h3>2.3. Random-number generation</h3>
+<p>Examine source data for indications that values may have been generated using random-number functions or subsequently standardized and rescaled. Where there is sufficient evidence, test candidate generating processes and report the extent and precision of the match. Distinguish disclosed simulations from unexplained patterns in data reported as experimental results.</p>
+<h3>2.4. Data duplication and mathematical relationships</h3>
+<p>Compare data within and across files and worksheets to identify identical rows, columns, consecutive sequences and data blocks. Check for partial matches, reordered values, rounding differences and mathematical relationships between data groups, including values that can be calculated directly from other columns. Assess whether these relationships are expected from the reported methods or inconsistent with the stated independence of the experiments.</p>
+<h3>2.5. Image duplication</h3>
+<p>Compare images in the main and supplementary figures to identify full or partial reuse, including images that have been rotated, flipped, cropped, resized or adjusted in brightness or contrast. Identify the matched regions and check whether the reuse is disclosed.</p>
+<h3>2.6. Citation verification</h3>
+<p>Verify that the cited references exist and that their bibliographic information is correct. Check whether each reference supports the specific statement for which it is cited, and identify unsupported or contradictory citations. Mark references that cannot be verified.</p>
+<h2>3. Expected output</h2>
+<p>A report summarizing the results of each audit, with the relevant figure panels, file names, cell ranges, numerical comparisons and supporting evidence. The report should distinguish confirmed discrepancies, findings requiring further investigation and analyses that could not be completed.</p>
+<h3>Example audit report</h3>
+<p class="small">Hypothetical example for a fictional manuscript. All results and findings below are illustrative.</p>
+<p><strong>Scope:</strong> 12 figure panels, 3 source data workbooks, 1 GitHub repository, 1 example dataset and 40 references. Eight figure panels have sufficient source data for reconstruction; two computational experiments can be rerun.</p>
+<div class="table-wrap"><table>
+<thead><tr><th style="width:23%">Audit</th><th style="width:22%">Location</th><th>Finding</th></tr></thead>
+<tbody>
+<tr><td>Computational reproducibility</td><td>Fig. 2a–b</td><td>Fig. 2a: 10/10 reported numerical results reproduced exactly. Fig. 2b: published F1 = 0.920 ± 0.020; rerun F1 = 0.900 ± 0.130 (mean ± SD; 30 runs each). The mean is similar, but variability differs substantially.</td></tr>
+<tr><td>Figure reconstruction</td><td>Fig. 3a;<br/>Source_Data_2.xlsx, Fig3a, B2:B31</td><td>The source data yield a mean of 0.760, whereas the published bar is approximately 0.860. The difference exceeds the estimated figure digitization error (±0.005). The other seven assessable panels agree with their source data.</td></tr>
+<tr><td>Random-number generation</td><td>Fig. 2b;<br/>Source_Data_1.xlsx, C2:F31</td><td>Four groups have means and SDs that match simple decimal values to 12 decimal places. This warrants further investigation; no specific random-number generating process has been confirmed.</td></tr>
+<tr><td>Data duplication</td><td>Supplementary_Table_1.xlsx, Results, B12:B31 and E42:E61</td><td>Two sequences of 20 values are identical (20/20; maximum absolute difference = 0), despite being labeled as different experimental groups. No shared-control explanation was found in the supplied manuscript.</td></tr>
+<tr><td>Image duplication</td><td>Fig. 4b and Supplementary Fig. 2c</td><td>A candidate overlapping image region was identified after 180° rotation. The panels have different treatment labels. Original images are needed to verify the match and its origin.</td></tr>
+<tr><td>Citation verification</td><td>Discussion, paragraph 2, Ref. 18</td><td>The cited study exists but reports an association, not the causal relationship asserted in the manuscript. Of 40 references, 37 support their cited claims, two provide only partial support (including Ref. 18), and one could not be verified.</td></tr>
+</tbody></table></div>
+<p><strong>Summary:</strong> One computational result differs in variability, one figure does not match its source data, and one duplicated numerical sequence is confirmed. The random-number and image findings require further investigation. Four figure panels could not be reconstructed from the supplied files. These findings identify specific issues for review; they do not establish the origin of the discrepancies or research misconduct.</p>
+</main></body></html>

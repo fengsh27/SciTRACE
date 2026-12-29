@@ -1,0 +1,28 @@
+# credentials: never commit
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# outputs
+audit/
+audit_*/
+benchmarks/results/*.json
+tests/fixtures/generated/
+
+# macOS
+.DS_Store
+
+# real-data bundles and their audits (downloaded papers; never commit)
+data/

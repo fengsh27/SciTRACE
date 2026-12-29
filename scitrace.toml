@@ -1,0 +1,62 @@
+# SciTRACE default configuration. Every value can be overridden with --config or SCITRACE_* env vars.
+
+[general]
+audit_dir = "audit"
+copy_originals = true
+
+[duplication]
+min_sequence_length = 5
+windows = [5, 8, 12]
+min_reorder_length = 6
+affine_r2_threshold = 0.999
+exclude_values = [0, 1]
+exclude_small_integers_below = 10
+rare_min_sig_digits = 6        # scattered shared values need this many significant digits
+rare_min_shared = 4
+max_chance_runs = 0.05         # drop shared runs expected this often by chance
+max_rows_for_row_vectors = 500 # taller blocks: columns only (rows covered by record hashing)
+
+[relationships]
+holdout_fraction = 0.30
+max_coefficient_sig_digits = 3
+
+[randomness]
+min_vector_length = 8
+exact_target_min_decimals = 10     # mean/SD equal to a simple value to this many decimals
+exact_target_max_sig_digits = 2
+exact_target_max_chance = 0.01     # a mean hit must be this unlikely given the data's rounding
+full_precision_sig_digits = 10     # values with this many digits look like unrounded generator output
+full_precision_fraction = 0.5
+standardized_decimals = 4          # rounding of z-scores before comparing sequences
+seed_search_max = 20000            # deep search (flagged vectors): seeds 0..N-1 per generator
+seed_search_max_all = 2000         # shallow sweep of every usable vector
+seed_search_prefix = 6             # draws used to fit the transform before full validation
+seed_search_all = false            # true: deep search for every vector
+seed_search_max_vectors = 20
+seed_search_max_vectors_all = 200
+screens_max_code = "F1"
+
+[images]
+phash_max_distance = 6
+ssim_confirm_threshold = 0.90
+sift_min_inliers = 15
+sift_min_inlier_ratio = 0.30
+
+[citations]
+metadata_match_threshold = 0.85
+crossref_rps = 10
+openalex_rps = 10
+ncbi_rps = 3
+europepmc_rps = 10
+abstract_only_max_code = "C2"
+
+[llm]
+enabled = true
+env_file = ".env.claude"
+protocol = "auto"           # auto | anthropic | openai
+max_tokens = 16000
+timeout_s = 600
+effort_mapper = "medium"
+effort_interpreter = "medium"
+effort_verifier = "high"
+effort_judge = "high"

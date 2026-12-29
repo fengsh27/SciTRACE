@@ -212,7 +212,7 @@ def _find_media(stem: str, media_dirs: list[Path]) -> Path | None:
 
 
 def parse_figures(
-    root: ET.Element, out_dir: Path, media_dirs: list[Path]
+    root: ET.Element, out_dir: Path, media_dirs: list[Path], xml_path: Path | None = None
 ) -> tuple[list[Caption], list[EmbeddedImage]]:
     captions: list[Caption] = []
     images: list[EmbeddedImage] = []
@@ -256,6 +256,7 @@ def parse_figures(
             images.append(
                 EmbeddedImage(
                     id=img_id,
+                    source_file=xml_path.name if xml_path else None,
                     page=0,
                     bbox=(0, 0, 0, 0),
                     path=path,
@@ -288,7 +289,7 @@ def parse_jats(
     ]
     references.sort(key=lambda r: r.index)
     sections = parse_sections(root, ref_map)
-    captions, images = parse_figures(root, out / "images", media_dirs or [])
+    captions, images = parse_figures(root, out / "images", media_dirs or [], xml_path)
     citations = T.citation_contexts(sections, len(references))
     if not citations:
         citations = T.author_year_contexts(sections, references)

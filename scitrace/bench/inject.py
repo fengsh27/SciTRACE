@@ -25,6 +25,11 @@ ANOMALY_TYPES = [
     "seeded_block",
     "exact_target_block",
     "standardized_reuse",
+    "dup_panel_exact",
+    "dup_panel_resized",
+    "dup_panel_rotated",
+    "dup_panel_partial",
+    "copy_move_patch",
 ]
 
 # Which deterministic detector is expected to catch each anomaly type.
@@ -40,6 +45,18 @@ EXPECTED_DETECTOR = {
     "seeded_block": ("seed_recovery",),
     "exact_target_block": ("exact_target", "rng_screen"),
     "standardized_reuse": ("standardized_reuse",),
+    "dup_panel_exact": ("image_exact", "image_perceptual", "image_geometric"),
+    "dup_panel_resized": ("image_exact", "image_perceptual", "image_geometric"),
+    "dup_panel_rotated": ("image_exact", "image_perceptual", "image_geometric"),
+    "dup_panel_partial": ("image_exact", "image_perceptual", "image_geometric"),
+    "copy_move_patch": ("image_copy_move",),
+}
+IMAGE_TYPES = {
+    "dup_panel_exact",
+    "dup_panel_resized",
+    "dup_panel_rotated",
+    "dup_panel_partial",
+    "copy_move_patch",
 }
 
 
@@ -74,7 +91,13 @@ def inject(bundle_dir: Path | str, types: list[str], seed: int = 0) -> list[Anom
     anomalies: list[Anomaly] = []
     stale_jobs: list[tuple[Path, str, int, dict[int, float]]] = []
     touched: set[tuple[str, str]] = set()
+    used_panels: set[tuple[str, int]] = set()
     for t in types:
+        if t in IMAGE_TYPES:
+            a = _inject_image(t, bundle, rng, used_panels)
+            if a:
+                anomalies.append(a)
+            continue
         a = _inject_one(t, files, rng, stale_jobs, touched)
         if a:
             anomalies.append(a)
@@ -366,3 +389,173 @@ def _patch_cached_values(path: Path, sheet_name: str, col: int, values: dict[int
                     data = xml.encode()
                 zout.writestr(item, data)
     shutil.move(tmp, path)
+
+
+# -- image anomalies ------------------------------------------------------------------------
+
+
+def _inject_image(t: str, bundle: Path, rng, used: set[tuple[str, int]]) -> Anomaly | None:
+    import cv2
+
+    spec_path = bundle / "figures.json"
+    if not spec_path.exists():
+        return None
+    spec = json.loads(spec_path.read_text())
+    figs = spec["figures"]
+
+    def pick(kinds: set[str], exclude: set[tuple[str, int]]):
+        options = [
+            (fi, pi)
+            for fi, f in enumerate(figs)
+            for pi, p in enumerate(f["panels"])
+            if p["kind"] in kinds and (f["file"], pi) not in exclude
+        ]
+        return options[int(rng.integers(0, len(options)))] if options else None
+
+    def load(fi):
+        return cv2.imread(str(bundle / figs[fi]["file"]), cv2.IMREAD_COLOR)
+
+    def crop(img, box):
+        x0, y0, x1, y1 = box
+        return img[y0:y1, x0:x1]
+
+    def place(img, box, patch):
+        """Fit the patch into the slot preserving its aspect ratio; pad with white."""
+        x0, y0, x1, y1 = box
+        sw, sh = x1 - x0, y1 - y0
+        ph, pw = patch.shape[:2]
+        s = min(sw / pw, sh / ph)
+        nw, nh = max(1, int(pw * s)), max(1, int(ph * s))
+        resized = cv2.resize(patch, (nw, nh), interpolation=cv2.INTER_AREA)
+        img[y0:y1, x0:x1] = 255
+        img[y0 : y0 + nh, x0 : x0 + nw] = resized
+        return [x0, y0, x0 + nw, y0 + nh]
+
+    natural = {"micrograph", "blot"}
+    textured = {"micrograph"}  # keypoint detectors need texture; blots have almost none
+    if t == "copy_move_patch":
+        src = pick({"micrograph"}, used)
+        if src is None:
+            return None
+        fi, pi = src
+        img = load(fi)
+        box = figs[fi]["panels"][pi]["bbox"]
+        panel = crop(img, box)
+        h, w = panel.shape[:2]
+        ph, pw = max(32, h // 3), max(32, w // 3)
+        sy, sx = int(rng.integers(0, h - ph)), int(rng.integers(0, w - pw))
+        for _ in range(50):
+            dy, dx = int(rng.integers(0, h - ph)), int(rng.integers(0, w - pw))
+            if abs(dy - sy) >= ph or abs(dx - sx) >= pw:
+                break  # destination fully apart from the source; an overlapping copy only smears
+        else:
+            return None
+        panel[dy : dy + ph, dx : dx + pw] = panel[sy : sy + ph, sx : sx + pw]
+        img[box[1] : box[3], box[0] : box[2]] = panel
+        cv2.imwrite(str(bundle / figs[fi]["file"]), img)
+        used.add((figs[fi]["file"], pi))
+        return Anomaly(
+            t,
+            [
+                {
+                    "file": figs[fi]["file"],
+                    "bbox": [box[0] + sx, box[1] + sy, box[0] + sx + pw, box[1] + sy + ph],
+                },
+                {
+                    "file": figs[fi]["file"],
+                    "bbox": [box[0] + dx, box[1] + dy, box[0] + dx + pw, box[1] + dy + ph],
+                },
+            ],
+            {"patch": [pw, ph]},
+        )
+
+    src = pick(textured if t == "dup_panel_partial" else natural, used)
+    if src is None:
+        return None
+    fi, pi = src
+    sb = figs[fi]["panels"][pi]["bbox"]
+    size = (sb[2] - sb[0], sb[3] - sb[1])
+    exclude = used | {(figs[fi]["file"], pi)}
+    if t in ("dup_panel_exact", "dup_panel_rotated"):
+        want = size
+        if t == "dup_panel_rotated":
+            op = str(rng.choice(["rot90", "rot180", "flip_lr", "flip_ud"]))
+            if op == "rot90":
+                want = (size[1], size[0])
+        same = [
+            (fj_, pj_)
+            for fj_, f_ in enumerate(figs)
+            for pj_, p_ in enumerate(f_["panels"])
+            if p_["kind"] in natural
+            and (f_["file"], pj_) not in exclude
+            and (p_["bbox"][2] - p_["bbox"][0], p_["bbox"][3] - p_["bbox"][1]) == want
+        ]
+        if not same:
+            return None
+        dst = same[int(rng.integers(0, len(same)))]
+    elif t == "dup_panel_resized":
+        different = [
+            (fj_, pj_)
+            for fj_, f_ in enumerate(figs)
+            for pj_, p_ in enumerate(f_["panels"])
+            if p_["kind"] in natural
+            and (f_["file"], pj_) not in exclude
+            and (p_["bbox"][2] - p_["bbox"][0], p_["bbox"][3] - p_["bbox"][1]) != size
+        ]
+        dst = (
+            different[int(rng.integers(0, len(different)))] if different else pick(natural, exclude)
+        )
+    else:
+        dst = pick(textured if t == "dup_panel_partial" else natural, exclude)
+    if dst is None:
+        return None
+    fj, pj = dst
+    img_s = load(fi)
+    sbox = figs[fi]["panels"][pi]["bbox"]
+    patch = crop(img_s, sbox).copy()
+    params: dict = {}
+    if t == "dup_panel_rotated":
+        patch = {
+            "rot90": lambda p: cv2.rotate(p, cv2.ROTATE_90_CLOCKWISE),
+            "rot180": lambda p: cv2.rotate(p, cv2.ROTATE_180),
+            "flip_lr": lambda p: cv2.flip(p, 1),
+            "flip_ud": lambda p: cv2.flip(p, 0),
+        }[op](patch)
+        params["transform"] = op
+    elif t == "dup_panel_partial":
+        h, w = patch.shape[:2]
+        fy, fx = float(rng.uniform(0.55, 0.75)), float(rng.uniform(0.55, 0.75))
+        y0, x0 = int(rng.uniform(0, h * (1 - fy))), int(rng.uniform(0, w * (1 - fx)))
+        patch = patch[y0 : y0 + int(h * fy), x0 : x0 + int(w * fx)]
+        params["crop"] = [x0, y0, int(w * fx), int(h * fy)]
+        params["source_region"] = [
+            sbox[0] + x0,
+            sbox[1] + y0,
+            sbox[0] + x0 + int(w * fx),
+            sbox[1] + y0 + int(h * fy),
+        ]
+    img_d = load(fj) if fj != fi else img_s
+    dbox = figs[fj]["panels"][pj]["bbox"]
+    if t in ("dup_panel_exact", "dup_panel_rotated"):
+        # destination slot has the (possibly transposed) source size: pixels stay identical
+        ph_, pw_ = patch.shape[:2]
+        dbox = [dbox[0], dbox[1], dbox[0] + pw_, dbox[1] + ph_]
+        h, w = img_d.shape[:2]
+        dbox = [dbox[0], dbox[1], min(dbox[2], w), min(dbox[3], h)]
+        patch = patch[: dbox[3] - dbox[1], : dbox[2] - dbox[0]]
+        img_d[dbox[1] : dbox[3], dbox[0] : dbox[2]] = patch
+    else:
+        dbox = place(img_d, dbox, patch)
+        params["resized_to"] = [dbox[2] - dbox[0], dbox[3] - dbox[1]]
+    cv2.imwrite(str(bundle / figs[fj]["file"]), img_d)
+    if fj != fi:
+        cv2.imwrite(str(bundle / figs[fi]["file"]), img_s)
+    used.update({(figs[fi]["file"], pi), (figs[fj]["file"], pj)})
+    return Anomaly(
+        t,
+        [
+            {"file": figs[fi]["file"], "bbox": list(params.get("source_region", sbox))},
+            {"file": figs[fj]["file"], "bbox": list(dbox)},
+        ],
+        params,
+    )

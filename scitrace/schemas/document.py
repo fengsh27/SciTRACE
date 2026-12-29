@@ -28,6 +28,9 @@ class EmbeddedImage(BaseModel):
     height: int
     colorspace: str | None = None
     fig_id: str | None = None
+    source_file: str | None = Field(
+        default=None, description="Manuscript file the pixels came from"
+    )
 
 
 class ParsedRef(BaseModel):

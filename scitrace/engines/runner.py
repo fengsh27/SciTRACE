@@ -179,6 +179,16 @@ def run_data_audit(audit_dir: Path | str, settings: Settings) -> AuditSummary:
     results.append(rng_result)
     findings.extend(_randomness_findings(rng_out, vectors, rng_result.result_id, _Ids("RNG")))
 
+    try:
+        from scitrace.engines.image_runner import run_image_audit
+
+        img_findings, img_result, _ = run_image_audit(audit, settings)
+        findings.extend(img_findings)
+        if img_result is not None:
+            results.append(img_result)
+    except Exception as exc:  # noqa: BLE001 - the IMG stage must not take the DATA findings down
+        notes.append(f"image stage failed: {type(exc).__name__}: {exc}")
+
     for stale_result in (audit / "engine_results").glob("*.json"):
         stale_result.unlink()  # results from earlier runs would otherwise accumulate
     for r in results:

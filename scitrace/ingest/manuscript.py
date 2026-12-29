@@ -60,10 +60,14 @@ def parse_bundle_manuscript(
     out = audit / "parsed"
     document = parse_manuscript(primary, out, media_dirs)
     pdfs = [p for p in files[1:] if p.suffix.lower() == ".pdf"]
-    if pdfs and (not document.images or all(not im.path for im in document.images)):
+    if pdfs:
+        # the PDF holds the embedded rasters, usually at higher resolution than publisher JPGs
         pdf_doc = parse_pdf(pdfs[0], out)
         if pdf_doc.images:
-            document.images = pdf_doc.images
+            have = {im.path for im in document.images if im.path}
+            document.images = [im for im in document.images if im.path] + [
+                im for im in pdf_doc.images if im.path not in have
+            ]
             document.secondary_sources.append(str(pdfs[0]))
     (out / "document.json").write_text(document.model_dump_json(indent=2))
     return document

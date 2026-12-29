@@ -35,8 +35,10 @@ Detectors available: shared sequences (incl. transposed), reordered copies, affi
 sign-flipped copies, scattered high-precision shared values, duplicate identifiers and identical
 records, formula graph and stale cached values, undeclared derived columns (M1); precision
 screens, exact-target means and SDs, standardized-sequence reuse, and seed recovery for R,
-Python and NumPy generators with F0 to F4 codes (M2). Manuscripts are parsed from PDF, JATS XML
-or DOCX (S2).
+Python and NumPy generators with F0 to F4 codes (M2); image panel duplication across and within
+figures: identical, resized, flipped or rotated, cropped or shifted copies, and copy-move patches,
+each with a side-by-side overlay under `image_comparisons/` (M3). Manuscripts are parsed from
+PDF, JATS XML or DOCX (S2).
 
 A bundle is one directory per manuscript: `manuscript.pdf` and/or `manuscript.xml` (JATS) or
 `manuscript.docx`, optional `supplementary/`, `source_data/`, and an optional `bundle.yaml`

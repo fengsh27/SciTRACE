@@ -80,6 +80,9 @@ def write_bundle(spec: BundleSpec, out_dir: Path | str) -> Path:
             )
         wb.save(bundle / "source_data" / fname)
     _write_manuscript(bundle / "manuscript.pdf", captions)
+    from scitrace.bench.figures import write_figures
+
+    write_figures(bundle, spec.seed)
     (bundle / "bundle_spec.json").write_text(
         json.dumps(
             {

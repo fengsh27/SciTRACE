@@ -225,7 +225,13 @@ def _link_caption(page: int, rect, captions: list[Caption], where) -> str | None
 
 
 def extract_images(
-    doc: pymupdf.Document, out_dir: Path, captions: list[Caption], where, *, min_side: int = 150
+    doc: pymupdf.Document,
+    out_dir: Path,
+    captions: list[Caption],
+    where,
+    *,
+    min_side: int = 150,
+    pdf_path: Path | None = None,
 ) -> list[EmbeddedImage]:
     out_dir.mkdir(parents=True, exist_ok=True)
     images: list[EmbeddedImage] = []
@@ -263,6 +269,7 @@ def extract_images(
                     height=height,
                     colorspace=cs,
                     fig_id=_link_caption(pno + 1, rect, captions, where),
+                    source_file=pdf_path.name if pdf_path else None,
                 )
             )
     return images
@@ -280,7 +287,7 @@ def parse_pdf(pdf_path: Path | str, out_dir: Path | str) -> Document:
         units = _units(doc, body)
         sections = parse_sections(units)
         captions, where = parse_captions(units)
-        images = extract_images(doc, out / "images", captions, where)
+        images = extract_images(doc, out / "images", captions, where, pdf_path=pdf_path)
         ref_text = next((s.text for s in sections if s.id == "references"), "")
         references = T.split_numbered_references(ref_text)
         citations = T.citation_contexts(sections, len(references))

@@ -29,14 +29,28 @@ def finding_hits(f: Finding, gt: dict) -> bool:
         return False
     for loc in f.locations:
         for g in gt["locations"]:
+            if "bbox" in g:
+                if loc.file == g["file"] and loc.bbox and _boxes_overlap(loc.bbox, g["bbox"]):
+                    return True
+                continue
             if (
                 loc.file == g["file"]
-                and loc.sheet == g["sheet"]
+                and loc.sheet == g.get("sheet")
                 and loc.range
                 and ranges_overlap(loc.range, g["range"])
             ):
                 return True
     return False
+
+
+def _boxes_overlap(a, b) -> bool:
+    ax0, ay0, ax1, ay1 = a
+    bx0, by0, bx1, by1 = b
+    ix = max(0, min(ax1, bx1) - max(ax0, bx0))
+    iy = max(0, min(ay1, by1) - max(ay0, by0))
+    inter = ix * iy
+    smaller = min((ax1 - ax0) * (ay1 - ay0), (bx1 - bx0) * (by1 - by0))
+    return smaller > 0 and inter / smaller >= 0.3
 
 
 @dataclass

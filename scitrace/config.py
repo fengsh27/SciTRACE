@@ -59,6 +59,8 @@ class ImagesConfig(BaseModel):
     ssim_confirm_threshold: float = 0.90
     sift_min_inliers: int = 15
     sift_min_inlier_ratio: float = 0.30
+    geometric_min_ncc: float = 0.70  # appearance agreement after alignment, natural images
+    geometric_min_ncc_plot: float = 0.85  # plots and drawings share axes and labels
 
 
 class CitationsConfig(BaseModel):

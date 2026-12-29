@@ -174,3 +174,33 @@ numbers: the distribution-fit flag firing on integer count columns and large tab
 full-precision flags on DESeq2 and MaxQuant statistic columns (header lexicon); standardized
 reuse re-reporting plain copies and time axes (excluded); 90 s runtime from spurious seed
 candidates on integer columns (candidate cap and staged validation).
+
+### Run 4, 2026-12-29, M3 image duplication on the three papers
+
+Images come from two sources per paper: the rasters embedded in the PDF (high resolution) and
+the publisher figure JPGs from the Europe PMC archive. Panels are cut along white gutters.
+
+| Paper | Images | Panels | IMG findings | Consistent (same figure, two sources) | Review | Discrepancy | Time |
+|---|---|---|---|---|---|---|---|
+| PMC11686150 | 38 | 125 | 31 | 21 | 7 | 3 | 6 s |
+| PMC11615295 | 16 | 249 | 56 | 42 | 14 | 0 | 11 s |
+| PMC11526104 | 14 | 219 | 2 | 2 | 0 | 0 | 0.7 s |
+
+The three remaining discrepancies in PMC11686150: Fig. 4 panels 05 and 10, whose content overlaps
+under a scale change with correlation above 0.9 after alignment (candidate, or a magnified view
+not caught by the inset rule); two 420-pixel tiles of Fig. 6 that are shifted copies with
+correlation above 0.9; and two further Fig. 6 tiles that are near-identical (SSIM 0.99). Both have overlays in `audit/PMC11686150/image_comparisons/`. The review items are
+adjacent same-figure panels that are similar but not pixel-identical (fields in several
+channels or conditions), possible insets, plot panels that share axes, and repeated strips
+inside panels that pass the correlation check. No image finding was wrong about the pixels; the
+question in every case is the caption's explanation, which the M5 mapper will read.
+
+First-pass problems fixed on these papers: hundreds of geometric "matches" from keypoint geometry
+alone (repetitive tissue, shared axes) until an appearance check after alignment was added; the
+warp was applied in the wrong direction for scaled copies; images from the PDF and from the XML
+graphics were both labelled with the XML name so the "same figure, two sources" explanation never
+fired; text labels and border strips produced copy-move hits; fluorescence channels of one field
+look identical in greyscale (now a review with a colour-channel note); a panel resembling three or
+more others in its own figure is reported once as a grid of similar fields; the first panel
+splitter cut at every white run at once and lost whole rows when a bar plot's gaps fragmented
+them below the minimum size (replaced by a grid XY-cut).

@@ -55,6 +55,9 @@ class Location(BaseModel):
     fig_id: str | None = None
     panel: str | None = None
     image_id: str | None = None
+    bbox: tuple[int, int, int, int] | None = Field(
+        default=None, description="Pixel box (x0, y0, x1, y1) inside the image for image findings"
+    )
     ref_index: int | None = None
     section: str | None = None
     page: int | None = None

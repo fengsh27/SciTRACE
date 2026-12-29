@@ -41,6 +41,8 @@ phash_max_distance = 6
 ssim_confirm_threshold = 0.90
 sift_min_inliers = 15
 sift_min_inlier_ratio = 0.30
+geometric_min_ncc = 0.70           # warped-overlap correlation required for a geometric match
+geometric_min_ncc_plot = 0.85      # stricter for plots and drawings (shared axes, labels)
 
 [citations]
 metadata_match_threshold = 0.85

@@ -182,14 +182,15 @@ the publisher figure JPGs from the Europe PMC archive. Panels are cut along whit
 
 | Paper | Images | Panels | IMG findings | Consistent (same figure, two sources) | Review | Discrepancy | Time |
 |---|---|---|---|---|---|---|---|
-| PMC11686150 | 38 | 125 | 31 | 21 | 7 | 3 | 6 s |
-| PMC11615295 | 16 | 249 | 56 | 42 | 14 | 0 | 11 s |
-| PMC11526104 | 14 | 219 | 2 | 2 | 0 | 0 | 0.7 s |
+| PMC11686150 | 38 | 126 | 36 | 25 | 5 | 6 | 6 s |
+| PMC11615295 | 16 | 249 | 39 | 28 | 11 | 0 | 11 s |
+| PMC11526104 | 14 | 217 | 1 | 1 | 0 | 0 | 0.7 s |
 
-The three remaining discrepancies in PMC11686150: Fig. 4 panels 05 and 10, whose content overlaps
-under a scale change with correlation above 0.9 after alignment (candidate, or a magnified view
-not caught by the inset rule); two 420-pixel tiles of Fig. 6 that are shifted copies with
-correlation above 0.9; and two further Fig. 6 tiles that are near-identical (SSIM 0.99). Both have overlays in `audit/PMC11686150/image_comparisons/`. The review items are
+The six remaining discrepancies in PMC11686150 are geometric matches with correlation above 0.9
+after alignment (Fig. 4 panels under a scale change, and tiles of the Fig. 6 montage that are
+shifted copies of each other) plus two Fig. 6 tiles that are near-identical (SSIM 0.99). They
+are candidates for a human look, with overlays in `audit/PMC11686150/image_comparisons/`; the
+likeliest benign explanation is one field shown in several channels or at two magnifications. Both have overlays in `audit/PMC11686150/image_comparisons/`. The review items are
 adjacent same-figure panels that are similar but not pixel-identical (fields in several
 channels or conditions), possible insets, plot panels that share axes, and repeated strips
 inside panels that pass the correlation check. No image finding was wrong about the pixels; the
@@ -203,4 +204,7 @@ fired; text labels and border strips produced copy-move hits; fluorescence chann
 look identical in greyscale (now a review with a colour-channel note); a panel resembling three or
 more others in its own figure is reported once as a grid of similar fields; the first panel
 splitter cut at every white run at once and lost whole rows when a bar plot's gaps fragmented
-them below the minimum size (replaced by a grid XY-cut).
+them below the minimum size (replaced by a grid XY-cut); white fill around rotated crops was
+counted against dark image content in the correlation (now excluded); luminance greyscale
+nearly erased blue (DAPI-like) channels, destroying keypoints and correlation (matching now
+uses the brightest channel).

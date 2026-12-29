@@ -73,8 +73,12 @@ class ImageDupOutput:
 
 
 def _gray(path: str) -> np.ndarray | None:
-    im = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    return im
+    """Brightest channel rather than luminance: a blue (DAPI) channel is nearly black in
+    luminance, which destroys keypoints and correlation; max over channels keeps it."""
+    im = cv2.imread(path, cv2.IMREAD_COLOR)
+    if im is None:
+        return None
+    return im.max(axis=2).astype(np.uint8)
 
 
 def _apply(gray: np.ndarray, t: str) -> np.ndarray:
@@ -273,12 +277,14 @@ def warped_ncc(g1: np.ndarray, g2: np.ndarray, M: np.ndarray) -> tuple[float, fl
     overlap: normalized cross-correlation and the overlap fraction of the smaller panel."""
     h, w = g1.shape
     warped = cv2.warpAffine(g2, M, (w, h), flags=cv2.INTER_LINEAR, borderValue=0)
-    mask = (
+    footprint = (
         cv2.warpAffine(
             np.full(g2.shape, 255, np.uint8), M, (w, h), flags=cv2.INTER_NEAREST, borderValue=0
         )
         > 0
     )
+    # saturated white is figure fill (rotation corners, padding), not image content
+    mask = footprint & (g1 < 250) & (warped < 250)
     overlap = float(mask.sum())
     if overlap < 1500:
         return 0.0, 0.0

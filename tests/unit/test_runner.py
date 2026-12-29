@@ -20,7 +20,7 @@ def test_clean_synthetic_bundle_yields_no_reportable_findings(tmp_path: Path) ->
     assert all(f.status in ("consistent", "unassessable") for f in summary.findings)
     assert (audit / "parsed" / "cells.parquet").exists()
     assert (audit / "findings.tsv").exists()
-    assert len(list((audit / "engine_results").glob("*.json"))) == 3
+    assert len(list((audit / "engine_results").glob("*.json"))) == 4  # DATA x2, RNG, IMG
 
 
 def test_injected_bundle_findings_round_trip(tmp_path: Path) -> None:

@@ -255,8 +255,8 @@ def split_panels(
         return []
     h, w = im.shape[:2]
     source.width, source.height = w, h
-    gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY)
-    mask_white = gray > 235
+    gray = im.max(axis=2).astype(np.uint8)  # brightest channel: keeps single-colour channels
+    mask_white = im.min(axis=2) > 235  # white needs every channel high
     boxes = xy_cut(mask_white, (0, 0, w, h), min_side=min_side, min_gutter=min_gutter)
     if not boxes:
         boxes = [(0, 0, w, h)]

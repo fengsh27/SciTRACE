@@ -71,6 +71,16 @@ passage_chars = 1500
 max_workers = 4
 source_timeout_s = 60
 
+[agents]
+mapper = true                     # light evidence map: captions to sheets, declared shared controls, derived or simulated variables
+interpreter = true                # LLM prose for reportable findings; every number is checked against the engine output
+interpreter_batch = 5
+verifier = true                   # LLM challenges discrepancies with read-only tools and independent recomputation
+verifier_statuses = ["discrepancy"]
+verifier_min_severity = "minor"
+verifier_max_turns = 6
+# max_findings_per_stage = 20     # cost cap
+
 [llm]
 enabled = true
 env_file = ".env.claude"

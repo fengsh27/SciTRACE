@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ title }}</title>
+<style>
+body{font-family:Georgia,serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#222;line-height:1.45}
+h1,h2,h3{font-family:Helvetica,Arial,sans-serif}
+table{border-collapse:collapse;width:100%;margin:1rem 0;font-size:0.92rem}
+th,td{border:1px solid #ccc;padding:.4rem .5rem;vertical-align:top;text-align:left}
+th{background:#f3f3f3}
+.discrepancy{background:#f8d7da}.review{background:#fff3cd}.unassessable{background:#e2e3e5}.consistent{background:#d4edda}
+.tag{display:inline-block;padding:0 .4rem;border-radius:3px;font-size:.8rem;font-family:Helvetica,Arial,sans-serif;background:#eee;margin-right:.3rem}
+.finding{border:1px solid #ddd;border-left:6px solid #999;padding:.6rem 1rem;margin:1rem 0}
+.finding.discrepancy{border-left-color:#c0392b}.finding.review{border-left-color:#e6a700}.finding.unassessable{border-left-color:#888}.finding.consistent{border-left-color:#2e8b57}
+.small{color:#555;font-size:.85rem}
+img.overlay{max-width:100%;border:1px solid #ccc;margin:.3rem 0}
+code{background:#f6f6f6;padding:0 .2rem}
+nav a{margin-right:1rem}
+</style></head><body>
+<h1>{{ title }}</h1>
+<p class="small">Generated {{ generated }} · bundle <code>{{ manifest.bundle_path }}</code> · id <code>{{ manifest.bundle_id }}</code> · {% for k, v in tools.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<nav><a href="#summary">Summary</a><a href="#coverage">Coverage</a>{% for m, name, items in modules %}<a href="#mod-{{ m }}">{{ name }}</a>{% endfor %}<a href="#records">Finding records</a><a href="#emap">Evidence map</a><a href="#method">Method and limits</a></nav>
+
+<h2 id="summary">1. Executive summary</h2>
+<p>{{ summary.n }} findings: {% for k, v in summary.by_status | dictsort %}<span class="tag {{ k }}">{{ k }} {{ v }}</span>{% endfor %}</p>
+<p>Reportable findings by severity: {% for k, v in summary.by_severity.items() %}<span class="tag">{{ k }} {{ v }}</span>{% endfor %}
+&nbsp; Independently verified: {{ summary.verified }} · refuted by verification: {{ summary.refuted }}.</p>
+{% if summary.headline %}
+<table><tr><th>Finding</th><th>Module</th><th>Severity</th><th>Confidence</th><th>Verification</th><th>Title</th><th>Location</th></tr>
+{% for f in summary.headline %}<tr class="{{ f.status }}"><td><a href="#{{ f.finding_id }}">{{ f.finding_id }}</a></td><td>{{ f.module }}</td><td>{{ f.severity }}</td><td>{{ f.confidence }}</td><td>{{ f.verification | replace('_',' ') }}</td><td>{{ f.title }}</td><td>{{ location_str(f.locations[0]) if f.locations else '' }}</td></tr>
+{% endfor %}</table>
+{% else %}<p>No discrepancy was found in the assessed material.</p>{% endif %}
+<p class="small">A discrepancy, an unexplained numerical pattern or an image similarity is technical evidence with alternative explanations, not a statement about intent. Material not supplied is reported as unassessable, never as a finding.</p>
+
+<h2 id="coverage">2. Scope and coverage</h2>
+<table>{% for k, v in coverage.items() %}<tr><th>{{ k | replace('_',' ') }}</th><td>{% if v is mapping %}{% for a, b in v | dictsort %}{{ a }}: {{ b }}{% if not loop.last %}, {% endif %}{% endfor %}{% elif v is iterable and v is not string %}{{ v | join('; ') }}{% else %}{{ v }}{% endif %}</td></tr>{% endfor %}</table>
+<p class="small">Coverage is the share of the supplied material the engines could assess, not a probability that the article is authentic.</p>
+
+{% for m, name, items in modules %}
+<h2 id="mod-{{ m }}">3.{{ loop.index }} {{ name }}</h2>
+<table><tr><th>ID</th><th>Status</th><th>Severity</th><th>Confidence</th><th>Code</th><th>Title</th><th>Locations</th></tr>
+{% for f in items %}<tr class="{{ f.status }}"><td><a href="#{{ f.finding_id }}">{{ f.finding_id }}</a></td><td>{{ f.status }}</td><td>{{ f.severity }}</td><td>{{ f.confidence }}</td><td>{{ f.code if f.code != 'none' else '' }}</td><td>{{ f.title }}</td><td class="small">{% for loc in f.locations[:4] %}{{ location_str(loc) }}{% if not loop.last %}; {% endif %}{% endfor %}{% if f.locations | length > 4 %} … ({{ f.locations | length }} locations){% endif %}</td></tr>
+{% endfor %}</table>
+{% endfor %}
+
+<h2 id="records">4. Finding-level evidence records</h2>
+{% for f in findings if f.status != 'consistent' %}
+<div class="finding {{ f.status }}" id="{{ f.finding_id }}">
+<h3>{{ f.finding_id }} · {{ f.title }}</h3>
+<p><span class="tag {{ f.status }}">{{ f.status }}</span><span class="tag">severity {{ f.severity }}</span><span class="tag">confidence {{ f.confidence }}</span><span class="tag">{{ f.verification | replace('_',' ') }}</span>{% if f.code != 'none' %}<span class="tag">{{ f.code }}</span>{% endif %}<span class="tag">{{ f.module }}{% if f.detector %} / {{ f.detector }}{% endif %}</span></p>
+<p><b>Locations:</b> {% for loc in f.locations %}<code>{{ location_str(loc) }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+<p>{{ f.description }}</p>
+{% if f.quantitative_evidence %}<p><b>Quantitative evidence:</b> {% for q in f.quantitative_evidence %}{% for k, v in q.values.items() %}{{ k | replace('_',' ') }} = {{ v }}{% if not loop.last %}; {% endif %}{% endfor %}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% if f.alternative_explanations %}<p><b>Alternative explanations:</b></p><ul>{% for a in f.alternative_explanations %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
+{% if f.recommended_action %}<p><b>Recommended action:</b> {{ f.recommended_action }}</p>{% endif %}
+{% if f.llm_review and f.llm_review.verifier %}<p><b>Verification note:</b> {{ f.llm_review.verifier.note }}{% if f.llm_review.verifier.checks %} <span class="small">Checks: {{ f.llm_review.verifier.checks | join('; ') }}</span>{% endif %}</p>{% endif %}
+{% for a in f.evidence_artifacts %}{% if a.endswith('.png') or a.endswith('.jpg') %}<img class="overlay" src="{{ a }}" alt="{{ a }}">{% else %}<p class="small">Evidence: <code>{{ a }}</code></p>{% endif %}{% endfor %}
+<p class="small">Engine results: {{ f.engine_result_ids | join(', ') }}</p>
+</div>
+{% endfor %}
+
+<h2 id="emap">5. Evidence map</h2>
+{% if emap %}<table><tr><th>Kind</th><th>Figure</th><th>Panel</th><th>File / sheet</th><th>Status</th><th>Text</th></tr>
+{% for r in emap %}<tr><td>{{ r.kind }}</td><td>{{ r.fig_id or '' }}</td><td>{{ r.panel or '' }}</td><td class="small">{{ r.file or '' }}{% if r.sheet %} / {{ r.sheet }}{% endif %}</td><td>{{ r.status }}</td><td>{{ r.text }}</td></tr>
+{% endfor %}</table>{% else %}<p>No evidence map was built (mapper disabled or no manuscript).</p>{% endif %}
+
+<h2 id="method">6. Method and limits</h2>
+<p>Deterministic engines produced every number in this report: tabular duplication and mathematical relationships, randomness forensics, image duplication, and citation identity. The LLM wrote prose for reportable findings (numbers checked against engine output), judged citation claim support (quotations verified by string match), and challenged discrepancies with read-only tools. Severity and confidence are independent. Findings carry alternative explanations; a reader should check them against the original records before drawing any conclusion.</p>
+<p class="small">Files and checksums: <code>manifest.json</code>, <code>file_checksums.sha256</code>. Engine parameters: <code>engine_results/*.json</code>. Image overlays: <code>image_comparisons/</code>. Citation evidence: <code>citation_evidence/</code>.</p>
+</body></html>

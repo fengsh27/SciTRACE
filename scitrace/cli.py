@@ -1,4 +1,4 @@
-"""Command line: scitrace ingest | map | audit | report | bench | llm-probe | version."""
+"""Command line: scitrace run | ingest | parse | map | audit | cite | claims | report | bench."""
 
 from __future__ import annotations
 
@@ -24,11 +24,6 @@ err = Console(stderr=True)
 ConfigOpt = Annotated[
     Path | None, typer.Option("--config", "-c", help="User scitrace.toml overriding defaults")
 ]
-
-
-def _not_yet(stage: str, milestone: str) -> None:
-    err.print(f"[yellow]{stage} is not implemented yet (arrives at {milestone}).[/yellow]")
-    raise typer.Exit(code=2)
 
 
 @app.command()
@@ -118,9 +113,37 @@ def parse(
 
 
 @app.command("map")
-def map_(audit: Path, config: ConfigOpt = None) -> None:
+def map_(
+    audit_dir: Annotated[Path, typer.Argument(help="Audit directory with a parsed manuscript")],
+    config: ConfigOpt = None,
+    no_llm: Annotated[bool, typer.Option("--no-llm", help="Sheet links only")] = False,
+) -> None:
     """Build the light evidence map: captions to sheets, declared controls, derived variables."""
-    _not_yet("map", "M5")
+    from scitrace.mapping.mapper import build_evidence_map, sheets_from_blocks, write_evidence_map
+    from scitrace.schemas.document import Document
+
+    settings = load_settings(config)
+    doc_path = audit_dir / "parsed" / "document.json"
+    if not doc_path.exists():
+        err.print("[red]no parsed manuscript; run `scitrace parse` first[/red]")
+        raise typer.Exit(code=1)
+    document = Document.model_validate_json(doc_path.read_text())
+    client = None
+    if not no_llm and settings.llm.enabled:
+        from scitrace.llm import make_client
+
+        client = make_client(settings.llm, log_path=audit_dir / "llm_calls.jsonl")
+    emap = build_evidence_map(
+        document, sheets_from_blocks(audit_dir), client, effort=settings.llm.effort_mapper
+    )
+    write_evidence_map(emap, audit_dir)
+    table = Table(title=f"Evidence map ({len(emap.rows)} rows)")
+    for col in ("kind", "fig", "panel", "sheet", "status", "text"):
+        table.add_column(col)
+    for r in emap.rows:
+        table.add_row(r.kind, r.fig_id or "", r.panel or "", r.sheet or "", r.status, r.text[:80])
+    console.print(table)
+    console.print(f"written to {audit_dir / 'evidence_map.tsv'}")
 
 
 @app.command()
@@ -135,8 +158,8 @@ def audit(
         bool, typer.Option("--skip-citations", help="Do not query bibliographic services")
     ] = False,
 ) -> None:
-    """Run the deterministic engines and write findings. LLM stages arrive at M5."""
-    from scitrace.engines.runner import run_data_audit
+    """Run every stage: engines, evidence map, claim judge, interpreter, verifier, report."""
+    from scitrace.pipeline import run_pipeline
 
     settings = load_settings(config)
     if offline:
@@ -148,25 +171,37 @@ def audit(
     if not (audit_dir / "manifest.json").exists():
         err.print(f"[red]{audit_dir} has no manifest.json; run `scitrace ingest` first[/red]")
         raise typer.Exit(code=1)
-    if not no_llm:
-        err.print(
-            "[yellow]LLM interpreter and verifier arrive at M5; running engines and the "
-            "citation claim judge.[/yellow]"
-        )
-    summary = run_data_audit(audit_dir, settings)
+    result = run_pipeline(audit_dir, settings)
+    summary = result.summary
+    counts: dict[str, int] = {}
+    for f in result.findings:
+        counts[f.status] = counts.get(f.status, 0) + 1
     console.print(
         f"files {summary.n_files} | blocks {summary.n_blocks} | vectors {summary.n_vectors} | "
-        f"findings {len(summary.findings)} {summary.counts()}"
+        f"findings {len(result.findings)} {counts}"
     )
     table = Table(title="Findings")
-    for col in ("id", "detector", "status", "severity", "title"):
+    for col in ("id", "detector", "status", "severity", "confidence", "verified", "title"):
         table.add_column(col)
-    for f in summary.findings:
-        table.add_row(f.finding_id, f.detector or "", f.status, f.severity, f.title)
+    for f in result.findings:
+        if f.status == "consistent":
+            continue
+        table.add_row(
+            f.finding_id,
+            f.detector or "",
+            f.status,
+            f.severity,
+            f.confidence,
+            f.verification.replace("_", " "),
+            f.title[:70],
+        )
     console.print(table)
-    for note in summary.notes:
+    for name, info in result.stages.items():
+        console.print(f"[cyan]{name}:[/cyan] {info}")
+    for note in result.notes:
         console.print(f"[yellow]note:[/yellow] {note}")
-    console.print(f"findings written to {audit_dir / 'findings.tsv'}")
+    for name, path in result.report_paths.items():
+        console.print(f"  {name}: {path}")
 
 
 @app.command()
@@ -272,8 +307,45 @@ def claims(
 
 @app.command()
 def report(audit_dir: Path, config: ConfigOpt = None) -> None:
-    """Export findings as TSV, XLSX and HTML."""
-    _not_yet("report", "M5")
+    """Export findings as per-module TSV, XLSX, HTML and an executive summary."""
+    from scitrace.report.build import build_report
+
+    if not (audit_dir / "findings.json").exists():
+        err.print("[red]no findings.json; run `scitrace audit` first[/red]")
+        raise typer.Exit(code=1)
+    for name, path in build_report(audit_dir).items():
+        console.print(f"  {name}: {path}")
+
+
+@app.command()
+def run(
+    bundle: Annotated[Path, typer.Argument(help="Bundle directory (manuscript + data)")],
+    out: Annotated[Path, typer.Option("--out", help="Audit directory to write")],
+    config: ConfigOpt = None,
+    no_llm: Annotated[bool, typer.Option("--no-llm", help="Deterministic stages only")] = False,
+) -> None:
+    """One shot: ingest, parse, audit and report."""
+    from scitrace.ingest.manifest import register_bundle
+    from scitrace.pipeline import run_pipeline
+
+    settings = load_settings(config)
+    if no_llm:
+        settings.llm.enabled = False
+    manifest = register_bundle(bundle, out, copy_originals=settings.general.copy_originals)
+    console.print(f"ingested {len(manifest.files)} files -> {out}")
+    if manifest.by_kind("manuscript"):
+        from scitrace.ingest.manuscript import parse_bundle_manuscript
+
+        parse_bundle_manuscript(out, manifest)
+        console.print("manuscript parsed")
+    result = run_pipeline(out, settings)
+    counts: dict[str, int] = {}
+    for f in result.findings:
+        counts[f.status] = counts.get(f.status, 0) + 1
+    console.print(f"findings {len(result.findings)} {counts}")
+    for note in result.notes:
+        console.print(f"[yellow]note:[/yellow] {note}")
+    console.print(f"report: {result.report_paths.get('full_audit_report.html')}")
 
 
 @app.command()

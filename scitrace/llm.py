@@ -276,6 +276,141 @@ class LLMClient:
                 )
         raise LLMError(f"structured completion failed for stage {stage}: {last_error}")
 
+    def run_tools(
+        self,
+        *,
+        stage: str,
+        system: str,
+        user: str,
+        tools: list[dict[str, Any]],
+        handler: Any,
+        effort: Effort = "high",
+        max_turns: int = 6,
+        max_tokens: int | None = None,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Tool-use loop over read-only tools. ``handler(name, args) -> str`` runs a tool.
+        Returns the model's final text and the transcript of tool calls. Anthropic protocol
+        uses native tool use; the OpenAI-compatible protocol uses function calling."""
+        max_tokens = max_tokens or self.config.max_tokens
+        t0 = time.perf_counter()
+        transcript: list[dict[str, Any]] = []
+        total = Usage()
+        try:
+            if self.protocol == "anthropic":
+                text = self._anthropic_tools(
+                    system, user, tools, handler, effort, max_turns, max_tokens, transcript, total
+                )
+            else:
+                text = self._openai_tools(
+                    system, user, tools, handler, effort, max_turns, max_tokens, transcript, total
+                )
+        except LLMError:
+            self._log(stage, total, time.perf_counter() - t0, ok=False, turns=len(transcript))
+            raise
+        self._log(stage, total, time.perf_counter() - t0, ok=True, turns=len(transcript))
+        return text, transcript
+
+    def _anthropic_tools(
+        self, system, user, tools, handler, effort, max_turns, max_tokens, transcript, total
+    ) -> str:
+        import anthropic
+
+        client = self._anthropic_client()
+        messages: list[dict[str, Any]] = [{"role": "user", "content": user}]
+        final_text = ""
+        for _turn in range(max_turns + 1):
+            kwargs: dict[str, Any] = dict(
+                model=self.gateway.model,
+                max_tokens=max_tokens,
+                system=system,
+                messages=messages,
+                tools=tools,
+            )
+            try:
+                resp = client.messages.create(**kwargs, output_config={"effort": effort})
+            except anthropic.BadRequestError:
+                try:
+                    resp = client.messages.create(**kwargs)
+                except anthropic.APIError as exc:
+                    raise LLMError(str(exc)) from exc
+            except anthropic.APIError as exc:
+                raise LLMError(str(exc)) from exc
+            u = _usage(resp)
+            total.input_tokens += u.input_tokens
+            total.output_tokens += u.output_tokens
+            final_text = _text_of(resp) or final_text
+            uses = [b for b in resp.content if getattr(b, "type", None) == "tool_use"]
+            if resp.stop_reason != "tool_use" or not uses:
+                break
+            messages.append({"role": "assistant", "content": resp.content})
+            results = []
+            for b in uses:
+                args = dict(b.input) if isinstance(b.input, dict) else {}
+                out = handler(b.name, args)
+                transcript.append({"tool": b.name, "args": args, "result": out[:2000]})
+                results.append({"type": "tool_result", "tool_use_id": b.id, "content": out})
+            messages.append({"role": "user", "content": results})
+        return final_text
+
+    def _openai_tools(
+        self, system, user, tools, handler, effort, max_turns, max_tokens, transcript, total
+    ) -> str:
+        headers = {
+            "Authorization": f"Bearer {self.gateway.api_key}",
+            "content-type": "application/json",
+        }
+        oa_tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": t["input_schema"],
+                },
+            }
+            for t in tools
+        ]
+        messages: list[dict[str, Any]] = [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+        final_text = ""
+        with httpx.Client(timeout=self.config.timeout_s, transport=self._transport) as client:
+            for _turn in range(max_turns + 1):
+                body = {
+                    "model": self.gateway.model,
+                    "max_tokens": max_tokens,
+                    "messages": messages,
+                    "tools": oa_tools,
+                }
+                r = client.post(
+                    f"{self.gateway.base_url}/chat/completions", headers=headers, json=body
+                )
+                if r.status_code != 200:
+                    raise LLMError(
+                        f"HTTP {r.status_code}: {_redact(r.text[:300], self.gateway.api_key)}"
+                    )
+                data = r.json()
+                usage = data.get("usage", {})
+                total.input_tokens += usage.get("prompt_tokens", 0)
+                total.output_tokens += usage.get("completion_tokens", 0)
+                msg = data["choices"][0]["message"]
+                final_text = msg.get("content") or final_text
+                calls = msg.get("tool_calls") or []
+                if not calls:
+                    break
+                messages.append(msg)
+                for c in calls:
+                    fn = c["function"]
+                    try:
+                        args = json.loads(fn.get("arguments") or "{}")
+                    except ValueError:
+                        args = {}
+                    out = handler(fn["name"], args)
+                    transcript.append({"tool": fn["name"], "args": args, "result": out[:2000]})
+                    messages.append({"role": "tool", "tool_call_id": c["id"], "content": out})
+        return final_text
+
     # -- anthropic protocol ---------------------------------------------------------
 
     def _anthropic_client(self) -> Any:

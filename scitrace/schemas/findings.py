@@ -102,3 +102,7 @@ class Finding(BaseModel):
     confidence: Confidence
     evidence_artifacts: list[str] = Field(default_factory=list)
     engine_result_ids: list[str] = Field(default_factory=list)
+    llm_review: dict[str, Any] | None = Field(
+        default=None,
+        description="Interpreter proposal and verifier record (prose and grades; never numbers)",
+    )

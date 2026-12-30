@@ -1,0 +1,33 @@
+# {{ title }}
+
+Generated {{ generated }} by SciTRACE {{ tools.get('scitrace', '') }}. Bundle `{{ manifest.bundle_path }}`, id `{{ manifest.bundle_id }}`.
+
+## Scope and coverage
+
+{% if coverage.manuscript_format %}Manuscript parsed from {{ coverage.manuscript_format | upper }}: {{ coverage.captions }} figure captions, {{ coverage.references }} references, {{ coverage.citation_contexts }} citation sentences.{% endif %}
+{{ coverage.workbooks }} workbook(s) with {{ coverage.sheets }} sheet(s) and {{ coverage.csv_files }} CSV file(s), {{ coverage.numeric_blocks or 0 }} numeric blocks assessed. {{ coverage.figure_images or 0 }} figure images split into {{ coverage.panels or 0 }} panels.
+{% if coverage.references_resolved is defined %}{{ coverage.references_resolved }} of {{ coverage.references }} references resolved to indexed works.{% endif %}
+{% if coverage.claim_pairs %}{{ coverage.claim_pairs }} claim-reference pairs judged (codes: {% for k, v in coverage.claim_codes | dictsort %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}).{% endif %}
+
+Coverage is the share of the supplied material the engines could assess; it says nothing about authenticity.
+
+## Findings
+
+{{ summary.n }} findings: {% for k, v in summary.by_status | dictsort %}{{ v }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}.
+Reportable by severity: {% for k, v in summary.by_severity.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}.
+Independently verified: {{ summary.verified }}; refuted by verification: {{ summary.refuted }}.
+
+{% if summary.headline %}### Discrepancies to review first
+{% for f in summary.headline %}
+- **{{ f.finding_id }}** ({{ f.severity }}, confidence {{ f.confidence }}, {{ f.verification | replace('_', ' ') }}): {{ f.title }}. {{ location_str(f.locations[0]) if f.locations else '' }}
+{%- endfor %}
+{% else %}No discrepancy was found in the assessed material.
+{% endif %}
+
+{% for m, name, items in modules %}
+### {{ name }}
+{% set disc = items | selectattr('status', 'equalto', 'discrepancy') | list %}{% set rev = items | selectattr('status', 'equalto', 'review') | list %}{% set un = items | selectattr('status', 'equalto', 'unassessable') | list %}{% set ok = items | selectattr('status', 'equalto', 'consistent') | list %}
+{{ disc | length }} discrepancy, {{ rev | length }} review, {{ un | length }} unassessable, {{ ok | length }} consistent. Details in `{{ module_tsv[m] }}`.
+{% endfor %}
+
+A discrepancy, an unexplained numerical pattern or an image similarity is technical evidence with alternative explanations, not a statement about intent. Material not supplied is reported as unassessable, never as a finding.

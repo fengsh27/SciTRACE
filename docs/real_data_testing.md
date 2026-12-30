@@ -285,3 +285,21 @@ or bracketed number followed directly by a letter is no longer a citation); quot
 were matched in order; typographic quotes in the source broke exact matching (quotes are
 ignored in comparison); a unit test accidentally reached the gateway through the default
 settings, so an autouse fixture now disables gateway configuration in every unit test.
+
+### Run 7, 2026-12-30, M5 pipeline on PMC11615295 (capped)
+
+`scitrace audit` with the mapper, the claim judge capped at 2 contexts, and the interpreter and
+verifier capped at 3 findings each (`SCITRACE_AGENTS__MAX_FINDINGS_PER_STAGE=3`), on a copy of
+the PMC11615295 audit. The deterministic stages, `scitrace run --no-llm`, take 45 s from the raw
+bundle to the HTML report.
+
+| Stage | Result |
+|---|---|
+| Mapper | 10 sheet-to-figure links from sheet names ("Figure 3b" -> Fig3 panel b, "Supplementary Figure 10" -> FigS10); 30 declarations, all verbatim (derived variables such as islet mass = area percentage x pancreas weight, sample sizes, one shared control). No DATA finding sat on a sheet with a declared shared control, so nothing was demoted. |
+| Interpreter | 3 findings: 2 rewrites accepted; 1 rejected because it quoted "1574", a row number present only inside the range `I2:AS1574` (fixed: digits inside ranges are now allowed). Proposed severities were lower than the templates (moderate or minor instead of major). |
+| Verifier | 3 discrepancies. DATA-001 and DATA-002 ("repeated sequence within one block", major): `compare_ranges` reproduced the equalities exactly (147/147, 131/131, slope 1.0), then `peek_range` of the header rows showed columns M, N, O to be "Sequence coverage [%]", "Unique + razor sequence coverage [%]" and "Unique sequence coverage [%]", three nested MaxQuant metrics that coincide whenever every peptide is unique: **refuted**, informational. CIT-001 (retracted reference 19): record matched on four routes, the citing sentence uses the work as affirmative support, no "retract" anywhere in the manuscript: **confirmed independent**, severity moderate. |
+
+The two refutations are the strongest result of the milestone: the duplication engine was right
+about the cells and wrong about their meaning, and a second agent reading the headers caught it.
+The same column-header reasoning should move into the deterministic engine (nested metric
+columns in tool exports) so that the verifier is not needed for the common case.

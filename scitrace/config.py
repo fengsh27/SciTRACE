@@ -92,6 +92,19 @@ class ClaimsConfig(BaseModel):
     source_timeout_s: float = 60
 
 
+class AgentsConfig(BaseModel):
+    mapper: bool = True  # light evidence map (captions to sheets, declared controls)
+    interpreter: bool = True  # prose for reportable findings; numbers guarded
+    interpreter_batch: int = 5
+    verifier: bool = True  # challenge discrepancies with read-only tools
+    verifier_statuses: list[str] = ["discrepancy"]
+    verifier_min_severity: Literal["informational", "minor", "moderate", "major", "critical"] = (
+        "minor"
+    )
+    verifier_max_turns: int = 6
+    max_findings_per_stage: int | None = None  # cost cap for interpreter and verifier
+
+
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
@@ -115,6 +128,7 @@ class Settings(BaseModel):
     images: ImagesConfig = Field(default_factory=ImagesConfig)
     citations: CitationsConfig = Field(default_factory=CitationsConfig)
     claims: ClaimsConfig = Field(default_factory=ClaimsConfig)
+    agents: AgentsConfig = Field(default_factory=AgentsConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
 
 

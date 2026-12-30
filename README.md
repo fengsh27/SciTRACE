@@ -24,12 +24,15 @@ so a re-run of the same manuscript is free and `--offline` replays it without ne
 ## Usage
 
 ```bash
+uv run scitrace run path/to/bundle --out audit/bundle_name      # one shot: ingest, parse, audit, report
 uv run scitrace ingest path/to/bundle --out audit/bundle_name   # manifest, checksums, read-only copy
 uv run scitrace parse audit/bundle_name --show                   # manuscript -> parsed/document.json
 uv run scitrace audit audit/bundle_name                          # all engines + LLM claim judge -> findings.tsv / .json
 uv run scitrace audit audit/bundle_name --no-llm                 # deterministic engines only (no gateway calls)
 uv run scitrace cite audit/bundle_name                           # reference identity only, as a table
 uv run scitrace claims audit/bundle_name --limit 10              # LLM judge: is each citation sentence supported?
+uv run scitrace map audit/bundle_name                            # evidence map: sheets to panels, declared controls
+uv run scitrace report audit/bundle_name                         # TSVs, audit_findings.xlsx, full_audit_report.html
 uv run scitrace verify audit/bundle_name                         # re-check the read-only originals
 uv run scitrace bench --n 10                                     # synthetic benchmark, scores per detector
 uv run scitrace llm-probe                                        # which protocol the gateway serves
@@ -37,8 +40,16 @@ uv run pytest                                                     # unit and int
 ```
 
 Audit directory layout after `audit`: `manifest.json`, `file_checksums.sha256`, `originals/`,
-`parsed/cells.parquet` + `parsed/blocks.json`, `engine_results/*.json`, `findings.json`,
-`findings.tsv`, `audit_summary.json`.
+`parsed/` (document, cells, blocks, panels, references, evidence map), `engine_results/*.json`,
+`findings.json` and `findings.tsv`, per-module TSVs (`data_duplication_report.tsv`,
+`random_pattern_report.tsv`, `image_similarity_report.tsv`, `citation_verification_report.tsv`,
+`claim_evidence_mapping.tsv`), `audit_findings.xlsx`, `full_audit_report.html`,
+`executive_summary.md`, `image_comparisons/`, `citation_evidence/`, `audit_summary.json`.
+
+With the LLM enabled, `audit` also runs the evidence mapper, the citation claim judge, the
+interpreter (prose for reportable findings; any number not in the engine output is rejected) and
+the verifier (challenges each discrepancy with read-only tools and independent recomputation).
+`--no-llm` keeps the deterministic stages and template prose.
 
 Detectors available: shared sequences (incl. transposed), reordered copies, affine and
 sign-flipped copies, scattered high-precision shared values, duplicate identifiers and identical

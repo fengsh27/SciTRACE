@@ -33,7 +33,8 @@ and the response cache `audit/cache/` resolve relative to the working directory.
 | User wants | Command | Time, cost | Confirm first? |
 |---|---|---|---|
 | Quick deterministic check | `scitrace run <bundle> --out <audit> --no-llm` | about 1 min; free; citations still query four public services | No |
-| Full audit with LLM stages | `scitrace run <bundle> --out <audit>` | 60 to 80 min; 130 to 170 gateway calls, about 0.7 M input tokens | Yes, once per run |
+| Full audit, LLM stages done in this session (no gateway, no API tokens) | baseline `--no-llm`, then the round loop of `scripts/llm_pipeline.py` | 1 min baseline; then rounds driven by you and subagents, 1 to 3 hours of session work per paper | Yes: agree the caps first |
+| Full audit through the gateway (unattended) | `scitrace run <bundle> --out <audit>` | 60 to 80 min; 130 to 170 gateway calls, about 0.7 M input tokens | Yes, once per run |
 | Re-run stages on an existing audit | `scitrace audit <audit> [--no-llm] [--offline] [--skip-citations]` | as above | Yes if LLM |
 | References only | `scitrace cite <audit> [--offline] [--all]` | 1 to 3 min | No |
 | Claim support only | `scitrace claims <audit> [--limit N] [--offline]` | about 10 s per LLM call | Yes |
@@ -41,6 +42,8 @@ and the response cache `audit/cache/` resolve relative to the working directory.
 | Detector benchmark | `scitrace bench [--n 5] [--seed 0]` | 1 to 3 min; never calls the gateway | No |
 | Fetch an open-access paper | `uv run python scripts/fetch_europepmc.py <PMCID> --out <dir>` | 1 to 5 min | No |
 
+Session mode is the default when the user wants the LLM stages: it costs no API tokens.
+Use the gateway only when the user asks for it or wants an unattended run.
 Confirmation for an LLM run means: say what will run, the expected duration and the
 rough token cost, and wait for a yes. A clear instruction in the user's message such as
 "run the full pipeline on X" counts as that yes. Cost caps live in `scitrace.toml`
@@ -58,7 +61,11 @@ See `references/cli.md` for every flag and override.
 2. **Agree on the audit directory.** Default `<root>/audit/<bundle-name>`; the user may
    put it anywhere. Say where it will be written. If it already exists, ask whether to
    reuse it (`scitrace audit`) or overwrite.
-3. **Run.** Deterministic runs in the foreground. LLM runs in the background
+3. **Run.** Deterministic runs in the foreground. For session mode, follow
+   `references/session-pipeline.md`: baseline `--no-llm`, then repeat
+   `uv run python <skill>/scripts/llm_pipeline.py <audit> run`, answering the packets it
+   writes under `<audit>/llm_work/pending/` (fan the large stages out to subagents) until it
+   prints `complete`. Gateway runs go in the background
    (`run_in_background`), then poll instead of waiting: the number of lines in
    `<audit>/llm_calls.jsonl` grows about one per 10 s, `engine_results/` appears after
    the engines, and `full_audit_report.html` marks completion. Report progress in those
@@ -108,3 +115,5 @@ See `references/cli.md` for every flag and override.
 - `references/bundle-format.md`: bundle layout, bundle.yaml, formats, fetching from Europe PMC.
 - `references/audit-layout.md`: every artifact, the finding schema, codes and statuses.
 - `references/reporting.md`: wording rules and the summary template.
+- `references/session-pipeline.md`: the round loop, packet and response formats, stage
+  notes, subagent fan-out and brief, for LLM stages without the gateway.

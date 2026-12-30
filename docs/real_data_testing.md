@@ -236,3 +236,52 @@ Crossref 5xx left one reference unresolved once; failed routes are now retried a
 with an unreachable service is a review, not a discrepancy. The resolver also accepts a candidate
 whose title is contained in the raw reference string, so a parser failure on its own no longer
 produces a false "not found". The PDF-parsed paper resolved as completely as the JATS ones.
+
+### Run 6, 2026-12-29, M4b claim support on the three papers
+
+Every citation sentence was split into claims and each claim-reference pair judged against the
+cited work's text (`scitrace claims audit/<PMCID>`, model claude-opus-5 through the gateway,
+four calls in parallel). Sources: Europe PMC full text when the cited work has a PMCID, else the
+abstract; publisher PDFs behind bot protection (jbc.org, cell.com) returned 403 and were skipped.
+
+| Paper | Contexts | Claim-ref pairs | C0 | C1 | C2 | C3 | C4 | C6 | Full text / abstract / none | LLM calls | Input tokens | Time |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| PMC11615295 | 61 | 91 | 26 | 27 | 23 | 0 | 2 | 13 | 26 / 40 / 0 | 99 | 0.54 M | 20 min |
+| PMC11686150 | 57 | 127 | 17 | 31 | 61 | 2 | 1 | 15 | 23 / 52 / 1 | 134 | 0.57 M | 14 min |
+| PMC11526104 (PDF) | 80 | 127 | 20 | 46 | 31 | 1 | 2 | 27 | 15 / 44 / 3 | 131 | 0.53 M | 13 min |
+
+Contradictions (C4), each with a quotation verified against the source text:
+
+- PMC11615295 ref 15: the manuscript says the hypothalamus "has been found to express Pdx1";
+  the cited mouse paper reports endogenous Pdx1 undetectable in the hypothalamus and calls the
+  transgene expression there ectopic.
+- PMC11615295 ref 19: cited for PDX1 and NEUROD1 rising as MAFA falls; the cited abstract says
+  those two factors did not change. This is also the retracted source found in run 5.
+- PMC11686150 ref 24: Lypd1 and Grm8 are cited as type IC spiral ganglion neuron markers; the
+  cited work assigns them to type Ib and lists other markers for type Ic.
+- PMC11526104 refs 8 and 23: a transcriptomic role of HIF1α (the cited study found only Myc
+  deletion mattered) and spleen and lymph nodes as "more oxygenated" (the cited abstract reports
+  hypoxic germinal centres in lymphoid organs). Both judged from abstracts: candidates for the
+  M5 verifier, not verdicts.
+
+Unsupported (C3) with full text available: two references in PMC11686150 cited for Tmie
+expression that never mention Tmie; in PMC11526104 the statement that checkpoint blockade is
+limited "largely because of therapeutic resistance" cited to a long-term trial report that
+discusses durable benefit and never resistance. Judgements are not perfectly stable between
+runs of the same paper: a second pass on PMC11526104 (after the isotope fix changed six
+contexts) moved one abstract-only pair from C4 to C2 and three pairs between C1 and C2, and
+the number of unverifiable quotations varied from 3 to 11. The M5 verifier is the planned
+answer; until then a C4 or C3 from an abstract is a candidate for a human read.
+
+What the judge is not: a C2 "partially supported" is common (23 to 61 per paper), mostly
+sentences that bundle several facts of which the cited work supports one, or that state a
+result more broadly than the source. They are review items at minor severity and will need the
+M5 interpreter to rank them; a reader should start with C4 and C3.
+
+First-pass problems fixed on these papers: in the PDF-parsed paper the isotope notation
+"¹³C glucose" (a superscript glued to a letter) was read as citation 13, which made reference 13
+(a RORγ agonist paper) look "unsupported" for six metabolic-flux methods sentences (a superscript
+or bracketed number followed directly by a letter is no longer a citation); quotations with internal ellipses failed verification until pieces
+were matched in order; typographic quotes in the source broke exact matching (quotes are
+ignored in comparison); a unit test accidentally reached the gateway through the default
+settings, so an autouse fixture now disables gateway configuration in every unit test.

@@ -105,6 +105,7 @@ def test_retry_feeds_back_validation_error_then_fails() -> None:
     assert "did not validate" in calls[1]
 
 
+@pytest.mark.gateway_config
 def test_from_env_reads_file_and_never_exposes_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

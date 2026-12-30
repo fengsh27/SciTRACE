@@ -61,6 +61,16 @@ ncbi_rps = 3                      # 8 when NCBI_API_KEY is set
 europepmc_rps = 10
 abstract_only_max_code = "C2"
 
+[claims]
+enabled = true                    # claim support needs the LLM gateway; --no-llm reports C6
+full_text = true                  # Europe PMC full text and open-access PDFs when available
+# max_contexts = 20               # cap on citation sentences judged per manuscript (cost control)
+batch_size = 8                    # citation sentences per claim-splitting call
+max_passages = 20                 # source paragraphs most related to the claim shown to the judge
+passage_chars = 1500
+max_workers = 4
+source_timeout_s = 60
+
 [llm]
 enabled = true
 env_file = ".env.claude"

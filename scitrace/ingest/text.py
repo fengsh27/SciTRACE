@@ -48,8 +48,11 @@ AUTHOR_YEAR_RE = re.compile(
     r"\(((?:[A-Z][A-Za-z'’\-]+(?: et al\.| and [A-Z][A-Za-z'’\-]+| & [A-Z][A-Za-z'’\-]+)?,? "
     r"\d{4}[a-z]?(?:; ?)?)+)\)"
 )
-BRACKET_RE = re.compile(r"\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\]")
+# isotope notation such as [13]C or [3H] is not a citation: no letter may follow the bracket
+BRACKET_RE = re.compile(r"\[(\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\](?![A-Za-z])")
 MARKER_RE = re.compile(r"⟦([^⟧]*)⟧")
+# a superscript number glued to a letter is an isotope (¹³C, ³H), not a citation
+CITING_MARKER_RE = re.compile(r"⟦([^⟧]*)⟧(?![A-Za-z])")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\[⟦])")
 NON_CITING_SECTIONS = {
     "front_matter",
@@ -253,7 +256,7 @@ def citation_contexts(sections: list[Section], n_refs: int) -> list[CitationCont
             continue
         for sentence in SENTENCE_END_RE.split(sec.text):
             refs: list[int] = []
-            for m in MARKER_RE.finditer(sentence):
+            for m in CITING_MARKER_RE.finditer(sentence):
                 refs.extend(expand_numbers(m.group(1).replace("–", "-")))
             for m in BRACKET_RE.finditer(sentence):
                 refs.extend(expand_numbers(m.group(1)))

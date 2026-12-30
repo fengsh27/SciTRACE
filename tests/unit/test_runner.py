@@ -16,7 +16,9 @@ def test_clean_synthetic_bundle_yields_no_reportable_findings(tmp_path: Path) ->
     bundle = write_bundle(random_spec(seed=11), tmp_path / "bundle")
     audit = tmp_path / "audit"
     register_bundle(bundle, audit, copy_originals=False)
-    summary = run_data_audit(audit, load_settings(environ={}), citation_routes=registry_routes())
+    settings = load_settings(environ={})
+    settings.llm.enabled = False
+    summary = run_data_audit(audit, settings, citation_routes=registry_routes())
     assert summary.n_blocks >= 6 and summary.n_vectors > 0
     assert all(f.status in ("consistent", "unassessable") for f in summary.findings)
     assert (audit / "parsed" / "cells.parquet").exists()
@@ -29,7 +31,9 @@ def test_injected_bundle_findings_round_trip(tmp_path: Path) -> None:
     inject(bundle, ["dup_sequence", "derived_column", "stale_cached"], seed=12)
     audit = tmp_path / "audit"
     register_bundle(bundle, audit, copy_originals=False)
-    summary = run_data_audit(audit, load_settings(environ={}), citation_routes=registry_routes())
+    settings = load_settings(environ={})
+    settings.llm.enabled = False
+    summary = run_data_audit(audit, settings, citation_routes=registry_routes())
     detectors = {f.detector for f in summary.findings if f.status in ("discrepancy", "review")}
     assert {"sequence", "derived", "stale"} <= detectors
     again = read_findings(audit)

@@ -203,6 +203,18 @@ def run_data_audit(
         except Exception as exc:  # noqa: BLE001 - network stage must not take the rest down
             notes.append(f"citation stage failed: {type(exc).__name__}: {exc}")
 
+    if settings.claims.enabled and settings.citations.enabled and settings.llm.enabled:
+        try:
+            from scitrace.engines.claim_runner import run_claim_audit
+
+            n_cit = sum(1 for f in findings if f.module == "CIT")
+            cl_findings, cl_result, _ = run_claim_audit(audit, settings, id_start=n_cit)
+            findings.extend(cl_findings)
+            if cl_result is not None:
+                results.append(cl_result)
+        except Exception as exc:  # noqa: BLE001
+            notes.append(f"claim stage failed: {type(exc).__name__}: {exc}")
+
     for stale_result in (audit / "engine_results").glob("*.json"):
         stale_result.unlink()  # results from earlier runs would otherwise accumulate
     for r in results:

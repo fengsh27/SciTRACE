@@ -146,6 +146,8 @@ def run_benchmark(
     work.mkdir(parents=True)
     types = types or ANOMALY_TYPES
     result = BenchResult()
+    settings = settings.model_copy(deep=True)
+    settings.llm.enabled = False  # the benchmark never calls the gateway (claims are not injected)
     routes = registry_routes()  # the citation stage answers from the fixed registry, not the web
     for i in range(n_bundles):
         for injected in (False, True):

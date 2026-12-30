@@ -34,6 +34,13 @@ def normalize_doi(doi: str | None) -> str | None:
     return d.lower() or None
 
 
+def normalize_pmcid(pmcid: str | None) -> str | None:
+    if not pmcid:
+        return None
+    digits = re.sub(r"\D", "", pmcid)
+    return f"PMC{digits}" if digits else None
+
+
 @dataclass
 class Notice:
     type: str  # retraction | correction | erratum | expression_of_concern | comment | other
@@ -135,10 +142,31 @@ class Http:
     def get_json(
         self, url: str, params: dict[str, Any] | None = None, *, secret: set[str] | None = None
     ) -> tuple[int, Any]:
+        status, body = self._get(url, params, secret, "json")
+        return status, body
+
+    def get_text(
+        self, url: str, params: dict[str, Any] | None = None, *, secret: set[str] | None = None
+    ) -> tuple[int, str | None]:
+        return self._get(url, params, secret, "text")
+
+    def get_bytes(
+        self, url: str, params: dict[str, Any] | None = None, *, secret: set[str] | None = None
+    ) -> tuple[int, bytes | None]:
+        return self._get(url, params, secret, "bytes")
+
+    def _get(
+        self, url: str, params: dict[str, Any] | None, secret: set[str] | None, kind: str
+    ) -> tuple[int, Any]:
         params = {k: v for k, v in (params or {}).items() if v is not None}
         key = self._key(url, params, secret or set())
+        if key is not None and kind == "bytes":
+            key = key.with_suffix(".bin")
         if key is not None and key.exists():
             self.cache_hits += 1
+            if kind == "bytes":
+                data = key.read_bytes()
+                return (404, None) if data == b"" else (200, data)
             cached = json.loads(key.read_text())
             return cached["status"], cached["body"]
         if self.offline:
@@ -150,7 +178,7 @@ class Http:
             bucket.wait()
             try:
                 self.calls += 1
-                resp = self.client.get(url, params=params)
+                resp = self.client.get(url, params=params, follow_redirects=True)
             except httpx.HTTPError as exc:
                 last = exc
                 time.sleep(1.5 * (attempt + 1))
@@ -163,14 +191,21 @@ class Http:
                 continue
             elif resp.status_code >= 400:
                 raise RouteError(f"HTTP {resp.status_code} from {host}: {resp.text[:200]}")
-            else:
+            elif kind == "json":
                 try:
                     status, body = resp.status_code, resp.json()
                 except ValueError as exc:
                     raise RouteError(f"non-JSON response from {host}") from exc
+            elif kind == "text":
+                status, body = resp.status_code, resp.text
+            else:
+                status, body = resp.status_code, resp.content
             if key is not None:
                 key.parent.mkdir(parents=True, exist_ok=True)
-                key.write_text(json.dumps({"url": url, "status": status, "body": body}))
+                if kind == "bytes":
+                    key.write_bytes(body or b"")
+                else:
+                    key.write_text(json.dumps({"url": url, "status": status, "body": body}))
             return status, body
         raise RouteError(f"{host} unavailable: {last}")
 
@@ -336,7 +371,7 @@ class OpenAlexRoute:
             route=self.name,
             doi=normalize_doi(w.get("doi")),
             pmid=(ids.get("pmid") or "").rsplit("/", 1)[-1] or None,
-            pmcid=(ids.get("pmcid") or "").rsplit("/", 1)[-1] or None,
+            pmcid=normalize_pmcid((ids.get("pmcid") or "").rsplit("/", 1)[-1]),
             openalex_id=(w.get("id") or "").rsplit("/", 1)[-1] or None,
             title=w.get("title"),
             year=w.get("publication_year"),
@@ -445,7 +480,7 @@ class PubMedRoute:
             route=self.name,
             doi=normalize_doi(ids.get("doi")),
             pmid=str(d.get("uid") or ids.get("pubmed") or "") or None,
-            pmcid=ids.get("pmc"),
+            pmcid=normalize_pmcid(ids.get("pmc")),
             title=_strip_tags(d.get("title")),
             year=int(m.group(1)) if m else None,
             authors=authors,
@@ -534,7 +569,7 @@ class EuropePmcRoute:
             route=self.name,
             doi=normalize_doi(r.get("doi")),
             pmid=r.get("pmid"),
-            pmcid=r.get("pmcid"),
+            pmcid=normalize_pmcid(r.get("pmcid")),
             title=_strip_tags(r.get("title")),
             year=int(year) if year and str(year).isdigit() else None,
             authors=authors,

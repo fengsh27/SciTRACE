@@ -50,6 +50,7 @@ packages = ["scitrace"]
 testpaths = ["tests"]
 markers = [
   "integration: needs LibreOffice, network cassettes or recorded LLM responses",
+  "gateway_config: may read a gateway env file (the autouse guard is lifted)",
 ]
 
 [tool.ruff]

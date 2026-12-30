@@ -26,8 +26,10 @@ so a re-run of the same manuscript is free and `--offline` replays it without ne
 ```bash
 uv run scitrace ingest path/to/bundle --out audit/bundle_name   # manifest, checksums, read-only copy
 uv run scitrace parse audit/bundle_name --show                   # manuscript -> parsed/document.json
-uv run scitrace audit audit/bundle_name --no-llm                 # DATA, RNG, IMG, CIT engines -> findings.tsv / .json
+uv run scitrace audit audit/bundle_name                          # all engines + LLM claim judge -> findings.tsv / .json
+uv run scitrace audit audit/bundle_name --no-llm                 # deterministic engines only (no gateway calls)
 uv run scitrace cite audit/bundle_name                           # reference identity only, as a table
+uv run scitrace claims audit/bundle_name --limit 10              # LLM judge: is each citation sentence supported?
 uv run scitrace verify audit/bundle_name                         # re-check the read-only originals
 uv run scitrace bench --n 10                                     # synthetic benchmark, scores per detector
 uv run scitrace llm-probe                                        # which protocol the gateway serves
@@ -47,8 +49,11 @@ figures: identical, resized, flipped or rotated, cropped or shifted copies, and 
 each with a side-by-side overlay under `image_comparisons/` (M3); reference identity: every
 entry of the reference list resolved on up to four bibliographic services, with findings for
 references nobody indexes (C5), DOIs that point elsewhere, wrong years, first authors, volumes or
-pages, and retraction, correction and expression-of-concern notices (M4a). Manuscripts are parsed
-from PDF, JATS XML or DOCX (S2).
+pages, and retraction, correction and expression-of-concern notices (M4a); claim support: each
+citation sentence is split into claims and judged against the cited work's full text (Europe PMC)
+or abstract by the LLM, with every quoted passage verified by string match and codes C0 to C6
+(M4b; needs the gateway, skipped under `--no-llm`). Manuscripts are parsed from PDF, JATS XML or
+DOCX (S2).
 
 A bundle is one directory per manuscript: `manuscript.pdf` and/or `manuscript.xml` (JATS) or
 `manuscript.docx`, optional `supplementary/`, `source_data/`, and an optional `bundle.yaml`

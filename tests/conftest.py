@@ -53,3 +53,17 @@ def tiny_bundle(tmp_path: Path) -> Path:
     )
     (bundle / ".DS_Store").write_bytes(b"junk")
     return bundle
+
+
+@pytest.fixture(autouse=True)
+def _no_live_gateway(request, monkeypatch):
+    """No unit test may reach the LLM gateway: configuration lookup always fails, except in
+    tests marked ``gateway_config`` that exercise the lookup itself against a temp file."""
+    if request.node.get_closest_marker("gateway_config"):
+        return
+    from scitrace import llm
+
+    def refuse(cls, env_file=None):
+        raise llm.LLMUnavailable("gateway disabled in tests")
+
+    monkeypatch.setattr(llm.GatewayConfig, "from_env", classmethod(refuse))

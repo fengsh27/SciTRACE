@@ -81,6 +81,17 @@ class CitationsConfig(BaseModel):
     abstract_only_max_code: Literal["C1", "C2"] = "C2"
 
 
+class ClaimsConfig(BaseModel):
+    enabled: bool = True  # needs the LLM gateway; --no-llm reports contexts as C6
+    full_text: bool = True  # fetch Europe PMC full text / open-access PDFs, else abstracts only
+    max_contexts: int | None = None  # cap for cost control; None = every citation context
+    batch_size: int = 8  # citation sentences per claim-splitting call
+    max_passages: int = 20  # paragraphs of the source shown to the judge
+    passage_chars: int = 1500
+    max_workers: int = 4
+    source_timeout_s: float = 60
+
+
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
 
@@ -103,6 +114,7 @@ class Settings(BaseModel):
     randomness: RandomnessConfig = Field(default_factory=RandomnessConfig)
     images: ImagesConfig = Field(default_factory=ImagesConfig)
     citations: CitationsConfig = Field(default_factory=CitationsConfig)
+    claims: ClaimsConfig = Field(default_factory=ClaimsConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
 
 

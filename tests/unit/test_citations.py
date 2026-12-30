@@ -410,3 +410,15 @@ def test_registry_file_is_well_formed() -> None:
     works = json.loads(Path("scitrace/bench/data/works.json").read_text())
     assert len(works) >= 15 and sum(w["is_retracted"] for w in works) == 1
     assert all(w["doi"] and w["title"] and w["year"] and w["authors"] for w in works)
+
+
+def test_isotope_brackets_are_not_citations() -> None:
+    from scitrace.ingest.text import citation_contexts
+    from scitrace.schemas.document import Section
+
+    text = (
+        "Flux was traced with [13]C glucose as described [13]. Cells were labelled with "
+        "[3H]thymidine [4,5]. Superscript ⟦13⟧C-glucose tracing followed ref ⟦7⟧."
+    )
+    ctx = citation_contexts([Section(id="methods", title="Methods", text=text)], 20)
+    assert [c.ref_indices for c in ctx] == [[13], [4, 5], [7]]

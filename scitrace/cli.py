@@ -143,12 +143,15 @@ def audit(
         settings.citations.offline = True
     if skip_citations:
         settings.citations.enabled = False
+    if no_llm:
+        settings.llm.enabled = False
     if not (audit_dir / "manifest.json").exists():
         err.print(f"[red]{audit_dir} has no manifest.json; run `scitrace ingest` first[/red]")
         raise typer.Exit(code=1)
     if not no_llm:
         err.print(
-            "[yellow]LLM interpreter and verifier arrive at M5; running engines only.[/yellow]"
+            "[yellow]LLM interpreter and verifier arrive at M5; running engines and the "
+            "citation claim judge.[/yellow]"
         )
     summary = run_data_audit(audit_dir, settings)
     console.print(
@@ -212,6 +215,58 @@ def cite(
         f"{len(findings)} findings; details in {audit_dir / 'parsed' / 'references_resolved.json'}"
         f" and {audit_dir / 'citations_only' / 'findings.tsv'}"
         f" (runtime {result.runtime_s}s)"
+    )
+
+
+@app.command()
+def claims(
+    audit_dir: Annotated[Path, typer.Argument(help="Audit directory with references resolved")],
+    config: ConfigOpt = None,
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="Judge only the first N citation contexts")
+    ] = None,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Source texts from cache only")
+    ] = False,
+) -> None:
+    """Judge whether each citation sentence is supported by the cited work (M4b, needs LLM)."""
+    from scitrace.engines.claim_runner import run_claim_audit
+    from scitrace.report.findings_io import write_findings
+
+    settings = load_settings(config)
+    if limit:
+        settings.claims.max_contexts = limit
+    if offline:
+        settings.citations.offline = True
+    if not (audit_dir / "parsed" / "references_resolved.json").exists():
+        err.print("[red]run `scitrace cite` first: references_resolved.json is missing[/red]")
+        raise typer.Exit(code=1)
+    findings, result, out = run_claim_audit(audit_dir, settings)
+    if out is None:
+        for f in findings:
+            console.print(f"[yellow]{f.title}:[/yellow] {f.description}")
+        raise typer.Exit(code=0)
+    table = Table(title=f"Claims ({out.n_claims}) {out.counts}")
+    for col in ("ctx", "ref", "kind", "llm", "final", "src", "quote ok", "rationale"):
+        table.add_column(col)
+    for r in out.records:
+        if r.final_code in ("C0",) and not r.scope_notes:
+            continue
+        table.add_row(
+            r.context_id,
+            str(r.ref_index),
+            r.kind,
+            r.llm_code or "",
+            r.final_code,
+            r.source_kind[:4],
+            "" if r.quote_ok is None else ("yes" if r.quote_ok else "NO"),
+            (r.rationale or r.reason or "")[:80],
+        )
+    console.print(table)
+    write_findings(findings, audit_dir / "claims_only")
+    console.print(
+        f"{len(findings)} findings; {out.llm_calls} LLM calls; details in "
+        f"{audit_dir / 'citation_evidence' / 'claims.json'} (runtime {result.runtime_s}s)"
     )
 
 

@@ -74,3 +74,20 @@ parsed and the PDF supplies the embedded images.
 Guiding principle: a discrepancy, an unexplained numerical pattern or an image similarity is
 technical evidence with alternative explanations, never a statement about intent. Missing
 material is reported as not assessable, not as a finding.
+
+## Using with Claude Code
+
+The repository ships a project skill at `.claude/skills/scitrace/`. When Claude Code runs
+inside this checkout, requests such as "audit this paper against its source data", "is
+reference 19 retracted", "explain DATA-003" or "run the benchmark" load the skill, which
+knows the commands, the bundle and audit layouts, the codes and the reporting rules
+(evidence only, severity and confidence separate, missing material is unassessable). It
+asks for confirmation before a full LLM run, since one takes 60 to 80 minutes and about
+0.7 million input tokens, and starts deterministic runs (`--no-llm`) without asking.
+
+To use the skill from another directory, copy the `scitrace` folder into that project's
+`.claude/skills/` (or into `~/.claude/skills/` for every session). The skill still runs the
+CLI from this repository root; set `SCITRACE_HOME` if the checkout is not at
+`~/projects/github/SciTRACE`. Helper scripts: `scripts/env_check.sh` (prerequisites,
+never prints secrets), `scripts/make_bundle.py` (bundle from loose files or a PMCID),
+`scripts/digest_audit.py` (compact digest of an audit, or one finding in full).

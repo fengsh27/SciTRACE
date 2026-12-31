@@ -1,11 +1,11 @@
-# Session mode: the LLM stages without the gateway
+# Session rounds: the reasoning stages
 
-In session mode the Claude Code session itself does the work the gateway model does in a
-full run: evidence declarations, claim splitting and judging, interpretation, verification.
-The package code for those stages is unchanged; `scripts/llm_pipeline.py` feeds it a replay
-client that serves answers from files. Every answer passes the same guards as a gateway
-reply (verbatim declarations, quotation verification, number guard, verdict application),
-so the boundary rule holds: no number enters a finding that the engines did not produce.
+The Claude Code session performs the four reasoning stages of an audit: evidence
+declarations, claim splitting and judging, interpretation, verification. The package code
+for those stages is unchanged; `scripts/llm_pipeline.py` feeds it a replay client that
+serves answers from files. Every answer passes the stage's guards (verbatim declarations,
+quotation verification, number guard, verdict application), so the boundary rule holds: no
+number enters a finding that the engines did not produce.
 
 ```
 <root>$ uv run scitrace run <bundle> --out <audit> --no-llm          deterministic baseline (about 1 min)
@@ -32,7 +32,14 @@ have been answered, since new text means new packets.
 
 Caps: `--max-contexts N` (citation sentences judged), `--max-findings N` (findings per stage
 for interpreter and verifier), `--no-claims`, `--no-verifier`, `--no-interpreter`,
-`--no-mapper`. Agree the caps with the user before round 1 on a long paper.
+`--no-mapper`.
+
+Default caps, unless the user sets others: no cap when the baseline shows at most 40
+citation contexts and at most 10 discrepancies; otherwise `--max-contexts 30 --max-findings 8`.
+Tell the user the caps and the expected time before round 1, then proceed. Raising a cap
+later is possible: the driver asks only the new packets, since answered ones are served from
+`llm_work/responses/`. Lowering `--max-findings` or changing the verifier statuses rebatches
+and asks again.
 
 Measured on PMC11526104 with `--max-contexts 24 --max-findings 6`: 1 mapper packet, 3 split,
 35 judge, 2 interpreter, 6 verifier packets; 56 answers; five driver rounds; about 40 minutes
@@ -58,7 +65,7 @@ Two settings to decide before round 1:
 |---|---|
 | `stage` | mapper, claim_split, claim_judge, claim_judge_retry, interpreter, verifier |
 | `what` | one-line reminder of the task |
-| `system` | the instructions the gateway model would receive; follow them |
+| `system` | the instructions for this stage; follow them |
 | `user` | the input |
 | `response_schema` | JSON schema of the answer |
 | `response_path` | where to write the answer, as plain JSON (no markdown fence) |
@@ -162,5 +169,5 @@ how many packets, how many answered.
 mapper declarations and changes, interpreter accepted and rejected, verifier verdicts) and a
 note that the LLM stages ran in a Claude Code session, with the verifier being the same
 model in a separate step. `llm_calls.jsonl` gets one line per served response with protocol
-`skill`. Findings carry `llm_review` exactly as in a gateway run. The report says nothing
-different, apart from that note.
+`skill`. Findings carry `llm_review` with the interpreter and verifier records. The report
+says nothing different, apart from that note.

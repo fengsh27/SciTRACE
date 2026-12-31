@@ -27,9 +27,9 @@
   image_comparisons/            side-by-side overlay PNG for every image match
   citation_evidence/claims.json each claim: codes, quotation, passage id, source kind, quote verification
   citations_only/, claims_only/ findings written by `cite` and `claims` when run alone
-  llm_calls.jsonl               one line per gateway call: timestamp, stage, model, protocol, input and output
-                                tokens, latency, ok, attempt. No prompts, responses or tool results are stored;
-                                what an agent checked is in the finding's `llm_review`
+  llm_calls.jsonl               one line per reasoning-stage answer: timestamp, stage, protocol (`skill` for
+                                session rounds), token counts when known, ok. No prompts, responses or tool
+                                results are stored; what an agent checked is in the finding's `llm_review`
 ```
 
 `audit_summary.json` fields: `n_files`, `n_blocks`, `n_vectors`, `n_findings`, `notes`,
@@ -37,9 +37,10 @@ and `stages` with `mapper` (rows, declarations, changes applied), `interpreter`
 (interpreted, rejected_numbers, missing, calls) and `verifier` (examined, verdicts). A stage
 that did not run says `skipped` with the reason. The engines (DATA, RNG, IMG, CIT identity)
 always run and have no stage record; the mapper's sheet-to-figure links are deterministic
-and always run, its `declarations` need the LLM (0 under `--no-llm`); the claim judge has
-no stage record: it ran if `citation_evidence/claims.json` exists. Under `--no-llm` there
-are no claim findings at all, so "claim pairs judged" is "none (LLM disabled)".
+and always run, its `declarations` come from the session rounds (0 after the baseline
+alone); the claim judge has no stage record: it ran if `citation_evidence/claims.json`
+exists. After the baseline alone there are no claim findings, so "claim pairs judged" is
+"none (LLM disabled)"; the session rounds replace that.
 
 Image counts differ by source on purpose: `manifest.coverage.images` counts supplementary
 image files; `parsed/panels.json` (`images`, `panels`) counts the figure images actually

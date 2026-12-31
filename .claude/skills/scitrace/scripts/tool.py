@@ -16,7 +16,7 @@
 Add --log <FINDING_ID> to append the call and its result to <audit>/llm_work/tool_log/<FINDING_ID>.jsonl;
 llm_pipeline.py uses that log as the verifier transcript when the response omits one.
 Nothing here writes to the bundle; the tools are the same read-only implementations the
-gateway verifier uses (scitrace.agents.audit_tools).
+package verifier uses (scitrace.agents.audit_tools).
 """
 
 from __future__ import annotations

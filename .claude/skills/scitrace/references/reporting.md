@@ -71,5 +71,5 @@ and answer:
 
 When the user asks to compare audits, build a small table from each
 `audit_summary.json` and `executive_summary.md`: coverage, findings by status, by
-severity, verified and refuted counts, stage records. Say which runs were `--no-llm`,
-capped, or offline; counts are not comparable across modes.
+severity, verified and refuted counts, stage records. Say which runs were baseline only,
+capped, or offline; counts are not comparable across those.

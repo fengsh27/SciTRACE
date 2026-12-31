@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the LLM stages of a SciTRACE audit from a Claude Code session, without the gateway.
+"""Run the reasoning stages of a SciTRACE audit from a Claude Code session.
 
     cd <repo-root> && uv run python .claude/skills/scitrace/scripts/llm_pipeline.py <audit> run
     ... answer the packets under <audit>/llm_work/pending/ by writing <audit>/llm_work/responses/<key>.json
@@ -8,16 +8,16 @@
     uv run python .../llm_pipeline.py <audit> reset --yes   forget responses and start over
 
 How it works. The stage code of the package (evidence mapper, claim splitter and judge,
-interpreter, verifier) is unchanged; it is given a replay client instead of the gateway client.
+interpreter, verifier) is unchanged; it is given a replay client in place of the package's LLM client.
 Every request the stages would have sent to the LLM is looked up in llm_work/responses/ by a
 key derived from the stage and the prompt. A request with a response is served from the file,
-validated against the stage's schema, and goes through the same guards as a gateway reply
+validated against the stage's schema, and goes through the stage's guards
 (verbatim spans, quotation verification, the number guard, verdict application). A request
 without a response is written as a packet under llm_work/pending/ and the round stops at that
 stage. Each round starts from the deterministic findings (llm_work/findings_base.json, captured
-from the --no-llm run), so rounds are repeatable and a session can stop at any point.
+from the baseline run), so rounds are repeatable and a session can stop at any point.
 
-Prerequisite: `scitrace run <bundle> --out <audit> --no-llm` (or `scitrace audit <audit> --no-llm`).
+Prerequisite, the baseline: `scitrace run <bundle> --out <audit> --no-llm` (or `scitrace audit <audit> --no-llm`).
 """
 
 from __future__ import annotations
@@ -517,7 +517,7 @@ def run_round(
     write_findings(findings, audit)
     summary_path = audit / "audit_summary.json"
     data = json.loads(summary_path.read_text()) if summary_path.exists() else {}
-    note = "LLM stages were performed in a Claude Code session through the scitrace skill (no gateway); the verifier is the same model in a separate step."
+    note = "Reasoning stages were performed in a Claude Code session through the scitrace skill; the verifier is the same model in a separate step."
     old_notes = [n for n in data.get("notes", []) if not n.startswith("LLM stages were performed")]
     data.update(
         stages=stages,

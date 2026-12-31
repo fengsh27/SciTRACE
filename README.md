@@ -81,17 +81,18 @@ The repository ships a project skill at `.claude/skills/scitrace/`. When Claude 
 inside this checkout, requests such as "audit this paper against its source data", "is
 reference 19 retracted", "explain DATA-003" or "run the benchmark" load the skill, which
 knows the commands, the bundle and audit layouts, the codes and the reporting rules
-(evidence only, severity and confidence separate, missing material is unassessable). It
-asks for confirmation before a full LLM run, since one takes 60 to 80 minutes and about
-0.7 million input tokens, and starts deterministic runs (`--no-llm`) without asking.
+(evidence only, severity and confidence separate, missing material is unassessable).
 
-The skill can also run the LLM stages inside the Claude Code session, with no gateway and no
-API tokens: after a `--no-llm` baseline, `scripts/llm_pipeline.py` writes the prompts each
-stage would have sent as packets under `<audit>/llm_work/pending/`, the session (and its
-subagents) answers them as files, and the next round applies the answers through the same
-guards the gateway path uses. Repeat until it prints `complete`; the report is then built as
-usual and `audit_summary.json` records `llm_mode: claude-code-skill`. The read-only verifier
-tools are available from the shell as `scripts/tool.py`.
+The skill never uses the LLM gateway or an API key: the Claude Code session is the model.
+An audit runs as a deterministic baseline (`scitrace run ... --no-llm`, about a minute)
+followed by session rounds in which `scripts/llm_pipeline.py` writes the prompts of the
+four reasoning stages (evidence mapper, claim judge, interpreter, verifier) as packets under
+`<audit>/llm_work/pending/`, the session and its subagents answer them as files, and the next
+round applies the answers through the same guards the package applies to any model reply.
+When it prints `complete` the report is built as usual and `audit_summary.json` records
+`llm_mode: claude-code-skill`. The read-only verifier tools are available from the shell as
+`scripts/tool.py`. The gateway path (`scitrace run` without `--no-llm`) remains for
+unattended runs from the command line.
 
 To use the skill from another directory, copy the `scitrace` folder into that project's
 `.claude/skills/` (or into `~/.claude/skills/` for every session). The skill still runs the

@@ -7,21 +7,21 @@ All commands: `cd <repo-root> && uv run scitrace <command> ...`. Every command a
 
 | Command | Arguments and options | What it does |
 |---|---|---|
-| `run BUNDLE --out AUDIT [--no-llm]` | bundle dir, audit dir to create | One shot: ingest, parse, every audit stage, report. `--no-llm` keeps the deterministic stages and template prose. |
+| `run BUNDLE --out AUDIT --no-llm` | bundle dir, audit dir to create | The baseline: ingest, parse, the deterministic engines, template prose, report. `--no-llm` means engines only; the reasoning stages are then done in the session rounds. |
 | `ingest BUNDLE [--out AUDIT] [--no-copy]` | | Validate layout, hash files, copy read-only originals, write `manifest.json`. Default audit dir: `audit/<bundle-name>`. |
 | `verify AUDIT` | | Re-hash `originals/` against `file_checksums.sha256`; exit 1 if anything changed. |
 | `parse AUDIT [--show] [--prefer xml\|docx\|pdf]` | | Parse the manuscript: sections, captions, images, references, citation contexts. Most structured format wins; the PDF supplies images. |
-| `map AUDIT [--no-llm]` | | Light evidence map: captions to sheets, declared shared controls, derived or simulated variables. Writes `evidence_map.tsv`. |
-| `audit AUDIT [--no-llm] [--offline] [--skip-citations]` | | Engines, evidence map, claim judge, interpreter, verifier, report, on an ingested audit dir. |
+| `map AUDIT --no-llm` | | Deterministic part of the evidence map: captions to sheets. Writes `evidence_map.tsv`; declarations come from the session rounds. |
+| `audit AUDIT --no-llm [--offline] [--skip-citations]` | | Re-run the baseline on an ingested audit dir (engines, deterministic evidence map, report). |
 | `cite AUDIT [--offline] [--all]` | | Resolve the reference list on Crossref, OpenAlex, PubMed, Europe PMC; retraction and correction notices. Writes `parsed/references_resolved.json` and `citations_only/findings.tsv`. |
-| `claims AUDIT [--limit N] [--offline]` | | Judge each citation sentence against the cited full text or abstract (needs the gateway and `cite` first). Writes `citation_evidence/claims.json` and `claims_only/findings.tsv`. |
+| `claims AUDIT ...` | | Not used by the skill: claim support is judged in the session rounds (`scripts/llm_pipeline.py`), which write `citation_evidence/claims.json`. |
 | `report AUDIT` | | Rebuild TSVs, `audit_findings.xlsx`, `full_audit_report.html`, `executive_summary.md` from `findings.json`. |
-| `bench [--out DIR] [--n 5] [--seed 0] [--keep]` | | Synthetic bundles with injected anomalies; precision and recall per detector. Never calls the gateway. Results in `benchmarks/results/latest/benchmark_results.json`. |
-| `llm-probe [--env .env.claude] [--json]` | | Check the gateway and which protocol it serves. Never prints the key. |
+| `bench [--out DIR] [--n 5] [--seed 0] [--keep]` | | Synthetic bundles with injected anomalies; precision and recall per detector. Deterministic. Results in `benchmarks/results/latest/benchmark_results.json`. |
 | `version` | | Print the version. |
 
-Exit code 1 with a red message on a missing manifest, a bundle layout error, a missing
-parsed manuscript, or a gateway that cannot be reached by `llm-probe`.
+Exit code 1 with a red message on a missing manifest, a bundle layout error, or a missing
+parsed manuscript. Run `scitrace` commands without `--no-llm` only when the user explicitly
+asks for the package's own model client; the skill never needs it.
 
 ## Typical timings (Apple Silicon laptop, three Nature Communications papers)
 
@@ -30,11 +30,8 @@ parsed manuscript, or a gateway that cannot be reached by `llm-probe`.
 | ingest + parse | seconds |
 | DATA, RNG, IMG engines | 10 s to 1 min |
 | CIT identity (four services, cached afterwards) | 1 to 3 min |
-| claim judge | about 10 s per LLM call; 60 to 130 citation sentences per paper |
-| interpreter | batches of 5 findings per call |
-| verifier | sequential, up to 6 tool turns per discrepancy; the longest stage |
-| whole run with LLM | 60 to 80 min, 130 to 170 calls, about 0.7 M input tokens |
-| whole run `--no-llm` | about 1 min |
+| baseline (`run --no-llm`) | about 1 min |
+| session rounds | 60 to 130 citation sentences per paper become one judge packet each; interpreter packets hold 5 findings; the verifier is the longest stage. With the default caps about 45 to 60 minutes of session work; see `session-pipeline.md` |
 
 ## Configuration
 
@@ -42,10 +39,12 @@ Defaults are in `scitrace.toml` at the repo root. Override with `--config` or wi
 environment variables named `SCITRACE_<SECTION>__<KEY>` (two underscores), for example:
 
 ```
-SCITRACE_AGENTS__MAX_FINDINGS_PER_STAGE=20 uv run scitrace run <bundle> --out <audit>
-SCITRACE_CLAIMS__MAX_CONTEXTS=30 uv run scitrace claims <audit>
-SCITRACE_LLM__ENABLED=false uv run scitrace audit <audit>
+SCITRACE_CITATIONS__OFFLINE=true uv run scitrace audit <audit> --no-llm
+SCITRACE_AGENTS__VERIFIER_MAX_TURNS=8 uv run python <skill>/scripts/llm_pipeline.py <audit> run
 ```
+
+Environment values are parsed as booleans, integers, floats or strings; list-valued keys
+such as `agents.verifier_statuses` need a config file passed with `--config`.
 
 Keys that matter most when driving the tool:
 
@@ -56,19 +55,16 @@ Keys that matter most when driving the tool:
 | `citations.offline` | false | cache only; misses become unassessable |
 | `citations.cache_dir` | `audit/cache` | every API response, keyed without credentials |
 | `citations.routes` | crossref, openalex, pubmed, europepmc | order of services |
-| `claims.enabled` | true | claim support; under `--no-llm` the stage does not run at all: no claim findings, no `citation_evidence/` |
-| `claims.max_contexts` | unset | cap on citation sentences judged; the main cost control |
+| `claims.enabled` | true | claim support, judged in the session rounds; the baseline alone has no claim findings and no `citation_evidence/` |
+| `claims.max_contexts` | unset | cap on citation sentences judged; the driver's `--max-contexts` sets it per run |
 | `claims.full_text` | true | Europe PMC full text and open-access PDFs, else abstract |
-| `agents.mapper`, `agents.interpreter`, `agents.verifier` | true | switch each LLM stage |
+| `agents.mapper`, `agents.interpreter`, `agents.verifier` | true | switch each reasoning stage (the driver has `--no-mapper`, `--no-interpreter`, `--no-verifier`) |
 | `agents.verifier_statuses` | ["discrepancy"] | which findings the verifier challenges |
 | `agents.verifier_min_severity` | minor | ignore lower severities |
 | `agents.verifier_max_turns` | 6 | tool turns per finding |
-| `agents.max_findings_per_stage` | unset | cap for interpreter and verifier |
-| `llm.enabled` | true | master switch for every LLM stage |
-| `llm.env_file` | `.env.claude` | CATION_BASE_URL, CATION_API_KEY, CATION_MODEL |
-| `llm.protocol` | auto | anthropic or openai, detected by probe |
-| `llm.effort_*` | medium/high | effort per stage |
+| `agents.max_findings_per_stage` | unset | cap for interpreter and verifier; the driver's `--max-findings` sets it per run |
 
-Credentials: `.env.claude` holds the gateway settings; `.env` holds `NCBI_API_KEY` and
+The `llm.*` section of `scitrace.toml` configures the package's own model client, which the
+skill does not use. Credentials: `.env` at the checkout root may hold `NCBI_API_KEY` and
 `NCBI_EMAIL` for PubMed; `.env.scitrace` is optional and may be absent. Nothing in these
-files is ever printed or logged; `llm_calls.jsonl` records prompts and responses only.
+files is ever printed or logged.
